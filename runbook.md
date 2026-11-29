@@ -143,6 +143,40 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-11-29 — Ecovacs: a stopgap login fix in the repo, instead of waiting
+
+The owner changed the 2026-11-27 call ("wait") and asked for a fix. Upstream
+had nothing new: home-assistant/core#194725 open with no maintainer reply or
+linked PR, deebot-client still 18.8.0, HA stable 2026.11.3 (the daily check,
+2026-11-28). An open, unmerged deebot-client PR,
+DeebotUniverse/client.py#1920, targets exactly this: it logs in with the app's
+`user/login2` and finishes a flagged login with an emailed code
+(`EMAIL_LOGIN_RISK_CHECK`, `user/loginByRiskVerify`), never calling the
+`sendEmailVerifyCode`/`EMAIL_VERIFY_DEVICE` request that returns `0003`.
+
+Added `stacks/home/homeassistant/ecovacs-login2/`: HA 2026.11.2's Ecovacs
+integration as a custom integration, using a vendored copy of 18.8.0's
+`authentication.py` with that PR applied (`_deebot_auth.py`) and passing it the
+plain password, plus `install.sh` (install, or `--remove`, which recreates the
+container) and a README with the why, the checks and the way back. Requires
+deebot-client 18.8.0 from PyPI; no patched build of the library.
+
+Checked in Claude's sandbox on 2026-11-29 (README, "Checking it"): the PR's 47
+authentication tests pass against the vendored module on 18.8.0 (9 fail on
+plain 18.8.0); HA's Ecovacs tests at tag 2026.11.2 with 18.8.0: 114 passed, 2
+failed, the same 2 as the stock integration (T80 Omni snapshots, not this
+robot); a new end-to-end config-flow test (`tests/test_login2_flow.py`, fake
+Ecovacs, country IN) passes, and fails on the stock integration. `bash -n` and
+shellcheck clean. Not run on cellar, and not tried against the real Ecovacs
+servers: that needs the owner's account.
+
+- [ ] Run `install.sh` on cellar, then add Ecovacs (Cloud, India) with the emailed code; the N50 Pro Omni appears (owner)
+- [ ] If it fails: the `deebot_client` debug log (masked) to PR #1920 / core#194725
+- [ ] `install.sh --remove` before or with the HA upgrade that fixes core#194725 (README, "Remove it")
+- [ ] The daily Ecovacs check (scheduled task) can't read GitHub's API for home-assistant/core and DeebotUniverse/client.py; recreate it from a chat with those repos added, or delete it once this works (owner)
+
+**Branch**: `claude/ecovacs-login2`, off `main` at c44490f.
+
 ## 2026-11-27 — WiZ bulbs need signed commands; a stopgap integration in the repo. Ecovacs login blocked upstream
 
 **WiZ.** Every on/off from Home Assistant failed with `Error while communicating
