@@ -84,6 +84,14 @@ Newer WiZ firmware only accepts signed commands, which 2026.11.x can't send.
 home-assistant/core#194638 as a custom integration, with an install script.
 Remove it once a release includes the fix.
 
+## Ecovacs setup fails at the login
+
+Ecovacs' login answers `1013` and then `0003 Parameter error` for every account
+on 2026.11.x (home-assistant/core#194725). [`ecovacs-login2/`](ecovacs-login2/README.md)
+is a stopgap: 2026.11.2's Ecovacs integration logging in the way the current
+app does (DeebotUniverse/client.py#1920), as a custom integration, with an
+install script. Remove it once a release includes the fix.
+
 ## Gotcha
 
 Docker copies the host's `/etc/resolv.conf` into a container once, when it's
