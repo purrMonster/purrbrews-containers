@@ -143,6 +143,54 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-02 — Fleet check after the power cuts; percolator's Traefik restarted
+
+**What.** Checked from americano (21:40–22:15 IST): ports and HTTPS answers from
+the LAN, plus what the owner ran on percolator and pasted in chat. No agent
+logged in to a node.
+
+| Node | Found |
+|---|---|
+| sieve `.10` | Healthy: DNS, Pi-hole, Gatus, NetAlertX, Speedtest Tracker behind Authelia; ntfy |
+| percolator `.11` | Every container up 15 h except `traefik`: `Exited (255)`, finished 06:47 IST, no error in its log or in `docker inspect`. Authelia `:9091` answered; nothing on 80/443 |
+| cellar `.12` | Healthy: Home Assistant, Komodo, Scrutiny. `esphome` and `perch` have DNS records but answer 404 (not deployed) |
+| mochaPot `.13` | Off: not brought up yet, planned much later (owner) |
+| grinder `.14` | Off after the cut; switched on by hand (owner, about 21:37 IST). Then Immich v3.4.1, OpenCloud, Paperless, n8n, Open WebUI and LiteLLM answered; 3003 closed from the LAN |
+
+**Why Traefik stayed down.** `last -x` on percolator: boots at 06:47 (crashed)
+and 07:07 on 2 Dec; 09:46 (crashed) and 09:51 on 29 Nov. The cuts come in
+pairs a few minutes apart (likely the generator switchover). Traefik died in the
+06:47 boot and Docker did not start it on the 07:07 one; the journal of the
+earlier boot says nothing about it. With Traefik down, `authelia.${DOMAIN}`
+did not load, so every sign-in across the fleet failed.
+
+**Fix.** Owner ran `./compose.sh traefik-ingress up -d` on percolator (about
+22:14 IST). Checked 22:15: Authelia, Vaultwarden, meowGram, Mealie, Vikunja,
+Actual and LLDAP answer 200; FreshRSS, Homepage, purrCafe, Radicale and the
+dashboard answer 302 to the login. **Undo:** `./compose.sh traefik-ingress stop`.
+
+**Found in passing.**
+
+- Immich already answers from the internet through the tunnel (200), ahead of
+  the Backlog's CrowdSec decision. Authelia is not public, so *Login with
+  Authelia* cannot work from outside.
+- grinder (a laptop board) does not power on by itself after a cut; the
+  ThinkCentres do. Its BIOS has no option for it (owner).
+- The development checkout in `~/Desktop/Projects/purrbrews-containers` on
+  americano was 20+ commits behind GitHub (its `main` at d8f1106). This entry was
+  written against GitHub's `main`.
+
+**Decided (owner).** A UPS for grinder (cuts last 2–3 minutes), percolator on
+it too if it reaches; an ESP32 on grinder's power button after 19 Dec; the
+agent SSH account (forced-command, read-only) held for later.
+
+**Not checked tonight.** Last night's backups (`check-freshness.sh` on cellar),
+Komodo agents, Scrutiny disks, Immich's machine learning (one photo with a face).
+
+**Where we stopped / next step.** Proposals for small PRs: a Gatus check on the
+Authelia login page; a boot-time `compose.sh --all up -d` on every node. Then:
+`check-freshness.sh` after a night with cuts, the CrowdSec-or-not decision, the UPS.
+
 ## 2026-11-29 — Ecovacs: a stopgap login fix in the repo, instead of waiting
 
 The owner changed the 2026-11-27 call ("wait") and asked for a fix. Upstream
