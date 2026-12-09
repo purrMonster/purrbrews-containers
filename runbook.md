@@ -67,11 +67,75 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 **Phases 9 to 11**
 
 - [ ] W4: voice designed (Whisper and Piper on all three ThinkCentres) and one room proven
-- [ ] W5: tailnet join; the Remote Desktop grant out of `tailscale/policy.hujson`
+- [ ] W5: tailnet join; the Remote Desktop grant out of `tailscale/policy.hujson`. Four of five joined by the owner (sieve, percolator, cellar, grinder: tagged, Tailscale SSH works, checked 2026-12-09); mochaPot not joined; the live policy and node flags differ from the repo (2026-12-09 entry)
+- [ ] Decide (owner): Tailscale SSH (`check` mode) in place of OpenSSH keys over the tailnet, or back to the repo's design; then `tailscale/policy.hujson` and its README follow
+- [ ] Decide (owner): `aeropress`, a cloud Debian VM on the tailnet that no doc in this repo mentions: keep it (and document it) or remove it
 - [ ] Cloudflare tunnel routes in one pass; then the visitor-address check
 - [ ] Two-factor in Authelia once every account has enrolled
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
+
+## 2026-12-09 — Tailnet: four nodes joined, checked against the repo's design
+
+**What.** The owner installed Tailscale on the nodes, joined them to the
+tailnet and turned Tailscale SSH on, by hand (not through any script in this
+repo). Claude then checked the result, read-only, from americano (itself on
+the tailnet since this session) and in the admin console. Nothing on a node or
+in the console was changed by Claude.
+
+Before that, in the same session, Claude could not do the install itself: the
+node names didn't resolve from americano, sieve refused americano's key, and
+192.168.1.11 to .14 gave "No route to host".
+
+**Checked, 2026-12-09:**
+
+- sieve, percolator, cellar, grinder: online, Tailscale 1.106.4,
+  `tag:purrbrews-node`, key expiry disabled, SSH shown on (console, *Machines*;
+  `tailscale status --json` on americano).
+- `ssh barista@<node>` by MagicDNS name works to all four, and the session is
+  Tailscale SSH: its parent process is `tailscaled`, not `sshd`.
+- **mochaPot is not on the tailnet**: absent from the console and from
+  `tailscale status`; `ssh barista@mochapot` times out.
+- All four connections from americano go through the Bombay DERP relay, none
+  `direct`. Likely cause: UFW doesn't allow `41641/udp` (not confirmed, see below).
+- The nodes resolve through `100.100.100.100` (`/etc/resolv.conf`), so they
+  were joined without `--accept-dns=false`; `tailscale/README.md` has them keep
+  Pi-hole. On sieve that means the Pi-hole itself asks MagicDNS.
+- No subnet routes are advertised (no `--advertise-routes` on cellar or grinder).
+
+**The live policy is not `tailscale/policy.hujson`.** It is an older copy with
+edits made in the console:
+
+- missing: `autoApprovers` for `192.168.1.0/23`, the 443 grant to the five
+  nodes and the DNS grant to the two Pi-holes, so app names don't work away
+  from home yet;
+- the `autogroup:self` grant also has `tcp:22`, `tcp:443`, `tcp:8443`, and the
+  Remote Desktop ports are still there (W5 removes them);
+- an `ssh` section: the default `autogroup:self` rule, and a rule letting the
+  owner's account in to `tag:purrbrews-node` as `autogroup:nonroot`, both
+  `action: check`. The repo's file says there is deliberately no `ssh` section.
+  That second rule names a personal login, so it can't be copied into the
+  public file as it is (use `autogroup:admin`).
+- `check` mode asks for a browser sign-in again from time to time; anything that
+  SSHes in unattended (scripts, agents) fails once that lapses.
+
+**Also on the tailnet:** `aeropress`, a Debian cloud VM (Tailscale 1.104.5,
+the owner's account, not tagged, SSH on, key expires 2027-04-22). No doc in
+this repo mentions it.
+
+**Not checked:** `--netfilter-mode`, UFW's `tailscale0` and `41641/udp`
+rules, and Tailscale's firewall chains. Those reads need `sudo`, and `barista`
+asks for a password. On a node, as the owner:
+`sudo tailscale debug prefs | grep -E 'NetfilterMode|CorpDNS|RunSSH'`,
+`sudo ufw status | grep -E 'tailscale0|41641'`,
+`sudo nft list ruleset | grep -c ts-`.
+
+**Next.** The two owner decisions in the Backlog (Tailscale SSH or OpenSSH;
+`aeropress`). Then mochaPot's join; then the policy file brought in line with
+whichever SSH choice and pasted; nodes re-joined with `--accept-dns=false`
+and the UFW rules; the subnet routers. **Way back** for any of it: *Machines →
+Remove* in the console, `sudo tailscale down` or `apt remove tailscale` on a
+node; the console's audit log reverts a policy edit.
 
 ## 2026-11-17 — The owner's answers to the 2026-11-16 entry
 
