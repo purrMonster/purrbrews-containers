@@ -96,8 +96,15 @@ node names didn't resolve from americano, sieve refused americano's key, and
   Tailscale SSH: its parent process is `tailscaled`, not `sshd`.
 - **mochaPot is not on the tailnet**: absent from the console and from
   `tailscale status`; `ssh barista@mochapot` times out.
-- All four connections from americano go through the Bombay DERP relay, none
-  `direct`. Likely cause: UFW doesn't allow `41641/udp` (not confirmed, see below).
+- Paths from americano: the first `tailscale status` showed all four on the
+  Bombay DERP relay, but `tailscale ping` minutes later went direct to each
+  node's LAN address on `41641` (4 to 6 ms). So the relay was only the path
+  while the connections were being set up, and 41641 is reachable on the LAN.
+- Away from home, from americano's own tailnet view: SSH works anywhere, since
+  it needs only the tailnet. The app names do not work yet: no node advertises
+  `192.168.1.0/23`, the only split-DNS route pushed is `ts.net` (none for the
+  domain), and `nc` to percolator's tailnet address on 443 times out. Not tried
+  from an actual outside network.
 - The nodes resolve through `100.100.100.100` (`/etc/resolv.conf`), so they
   were joined without `--accept-dns=false`; `tailscale/README.md` has them keep
   Pi-hole. On sieve that means the Pi-hole itself asks MagicDNS.
