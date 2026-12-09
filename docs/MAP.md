@@ -15,6 +15,10 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | [`runbook.md`](../runbook.md) | Decisions since 2026-11-16 and the Backlog, ticked only on evidence |
 | [`docs/migration-plan.md`](migration-plan.md) | The rebuild, phase by phase, and what still has to be written |
 | [`docs/hardware.md`](hardware.md) | Which machine is which node, memory and disks, where roastery's jobs went |
+| [`payload/README.md`](../payload/README.md) | The bootstrap payload: what makes a fresh machine a node, and how americano serves it |
+| [`docs/voice.md`](voice.md) | Voice in each room: Whisper, Piper and a satellite on each ThinkCentre, and how a room is brought up |
+| [`docs/recovery-kit.md`](recovery-kit.md) | flask, the offline recovery kit: what's on the sticks and in the vault, and how americano builds it (`recovery/`) |
+| [`recovery/RECOVERY.md`](../recovery/RECOVERY.md) | What to do when something is gone: one node, cellar, or everything online |
 | [`docs/carry-over-map.md`](carry-over-map.md) | Where every app and file of the old layout went |
 | [`stacks/README.md`](../stacks/README.md) | How the stacks and the shared scripts work; adding an app or a node; backups; updates |
 | [`docs/operations.md`](operations.md) | Deploying a reviewed commit (`scripts/fleet.py`), recovery targets |
@@ -27,11 +31,11 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 
 | Node | Address | Role | Folder |
 |---|---|---|---|
-| sieve | .10 | Network: Pi-hole, Unbound, cloudflared, ntfy, Gatus, NetAlertX | [nodes/sieve](../nodes/sieve/README.md) |
-| percolator | .11 | Ingress and identity (Traefik, Authelia, LLDAP) and the household apps | [nodes/percolator](../nodes/percolator/README.md) |
-| cellar | .12 | Backup hub and repository, Scrutiny hub, Komodo | [nodes/cellar](../nodes/cellar/README.md) |
-| mochaPot | .13 | Home Assistant, Music Assistant, secondary Pi-hole, kiosk | [nodes/mochaPot](../nodes/mochaPot/README.md) |
-| grinder | .14 | Automation and AI: n8n, pgvector, LiteLLM, Open WebUI, Immich ML, self-tracking | [nodes/grinder](../nodes/grinder/README.md) |
+| sieve | .10 | Network: Pi-hole, Unbound, cloudflared, ntfy, Gatus, NetAlertX, Speedtest Tracker | [nodes/sieve](../nodes/sieve/README.md) |
+| percolator | .11 | Ingress and identity (Traefik, Authelia, LLDAP), the household apps | [nodes/percolator](../nodes/percolator/README.md) |
+| cellar | .12 | Backup hub and repository, Scrutiny hub, Komodo, Home Assistant, ESPHome | [nodes/cellar](../nodes/cellar/README.md) |
+| mochaPot | .13 | Music Assistant, secondary Pi-hole, kiosk | [nodes/mochaPot](../nodes/mochaPot/README.md) |
+| grinder | .14 | Photos, files, documents (Immich and its ML, OpenCloud, Paperless); automation and AI: n8n, pgvector, LiteLLM, Open WebUI | [nodes/grinder](../nodes/grinder/README.md) |
 
 ## Stack groups
 
@@ -53,18 +57,18 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | Kind of thing | App | Node |
 |---|---|---|
 | Passwords | Vaultwarden | percolator |
-| Files | OpenCloud | percolator |
+| Files | OpenCloud | grinder |
 | Calendars, contacts | Radicale | percolator |
-| Photos | Immich | percolator |
-| Documents | Paperless-ngx | percolator |
+| Photos | Immich | grinder |
+| Documents | Paperless-ngx | grinder |
 | Tasks | Vikunja | percolator |
 | Recipes | Mealie | percolator |
 | Budget | Actual Budget | percolator |
 | Chat | meowGram (own repo) | percolator |
 | Household dashboard | purrCafe (own repo) | percolator |
-| Links, read-later | Karakeep | grinder |
+| Links, read-later | Karakeep | mochaPot (optional) |
 | Automations and their vectors | n8n, pgvector | grinder |
-| Home automation | Home Assistant | mochaPot |
+| Home automation | Home Assistant | cellar |
 | Backups | restic repository, database dumps | cellar, with copies on Google Drive and two offline disks (planned) |
 
 ## Related repositories

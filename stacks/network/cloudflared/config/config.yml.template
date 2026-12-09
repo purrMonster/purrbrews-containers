@@ -40,18 +40,9 @@ ingress:
   - hostname: cafe.${DOMAIN}
     service: https://${PERCOLATOR_LAN_IP}:443
     originRequest: {originServerName: cafe.${DOMAIN}}
-  - hostname: immich.${DOMAIN}
-    service: https://${PERCOLATOR_LAN_IP}:443
-    originRequest: {originServerName: immich.${DOMAIN}}
   - hostname: radicale.${DOMAIN}
     service: https://${PERCOLATOR_LAN_IP}:443
     originRequest: {originServerName: radicale.${DOMAIN}}
-  - hostname: opencloud.${DOMAIN}
-    service: https://${PERCOLATOR_LAN_IP}:443
-    originRequest: {originServerName: opencloud.${DOMAIN}}
-  - hostname: paperless.${DOMAIN}
-    service: https://${PERCOLATOR_LAN_IP}:443
-    originRequest: {originServerName: paperless.${DOMAIN}}
   - hostname: vault.${DOMAIN}
     service: https://${PERCOLATOR_LAN_IP}:443
     originRequest: {originServerName: vault.${DOMAIN}}
@@ -78,31 +69,42 @@ ingress:
   #   service: https://${PERCOLATOR_LAN_IP}:443
   #   originRequest: {originServerName: lldap.${DOMAIN}}
 
-  # ── mochaPot: the house ────────────────────────────────────────────────────
+  # ── cellar: the house ──────────────────────────────────────────────────────
   # Home Assistant has its own login, no Authelia in front (the app needs that).
   - hostname: homeassistant.${DOMAIN}
-    service: https://${MOCHAPOT_LAN_IP}:443
+    service: https://${CELLAR_LAN_IP}:443
     originRequest: {originServerName: homeassistant.${DOMAIN}}
+
+  # ── mochaPot: music and the self-tracking apps (2026-11-24) ────────────────
+  - hostname: karakeep.${DOMAIN}
+    service: https://${MOCHAPOT_LAN_IP}:443
+    originRequest: {originServerName: karakeep.${DOMAIN}}
+  - hostname: fittrackee.${DOMAIN}
+    service: https://${MOCHAPOT_LAN_IP}:443
+    originRequest: {originServerName: fittrackee.${DOMAIN}}
+  - hostname: traccar.${DOMAIN}
+    service: https://${MOCHAPOT_LAN_IP}:443
+    originRequest: {originServerName: traccar.${DOMAIN}}
   - hostname: music.${DOMAIN}
     service: https://${MOCHAPOT_LAN_IP}:443
     originRequest: {originServerName: music.${DOMAIN}}
 
-  # ── grinder: automation and the rest ──────────────────────────────────────
+  # ── grinder: photos, files, documents, automation and AI ─────────────────
+  - hostname: immich.${DOMAIN}
+    service: https://${GRINDER_LAN_IP}:443
+    originRequest: {originServerName: immich.${DOMAIN}}
+  - hostname: opencloud.${DOMAIN}
+    service: https://${GRINDER_LAN_IP}:443
+    originRequest: {originServerName: opencloud.${DOMAIN}}
+  - hostname: paperless.${DOMAIN}
+    service: https://${GRINDER_LAN_IP}:443
+    originRequest: {originServerName: paperless.${DOMAIN}}
   - hostname: chat.${DOMAIN}
     service: https://${GRINDER_LAN_IP}:443
     originRequest: {originServerName: chat.${DOMAIN}}
-  - hostname: karakeep.${DOMAIN}
-    service: https://${GRINDER_LAN_IP}:443
-    originRequest: {originServerName: karakeep.${DOMAIN}}
-  - hostname: fittrackee.${DOMAIN}
-    service: https://${GRINDER_LAN_IP}:443
-    originRequest: {originServerName: fittrackee.${DOMAIN}}
-  - hostname: traccar.${DOMAIN}
-    service: https://${GRINDER_LAN_IP}:443
-    originRequest: {originServerName: traccar.${DOMAIN}}
-  # Tailnet only, by the owner's choice (2026-09-28): n8n holds credentials for
-  # everything it automates, ESPHome can reflash devices in the house, and
-  # Speedtest doesn't need the internet. Reach them over Tailscale.
+  # Tailnet only, by the owner's choice (2026-09-28): n8n (grinder) holds
+  # credentials for everything it automates, ESPHome (cellar) can reflash
+  # devices in the house, and Speedtest (sieve) doesn't need the internet. Reach them over Tailscale.
 
   # Anything else that reaches the tunnel gets a 404, never a default backend.
   - service: http_status:404

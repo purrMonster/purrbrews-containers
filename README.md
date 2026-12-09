@@ -45,11 +45,11 @@ Nodes are named after coffee gear. Hardware and rooms: [`docs/hardware.md`](docs
 
 | Node | Address | Machine | Role |
 |---|---|---|---|
-| [`sieve`](nodes/sieve/README.md) | 192.168.1.10 | ThinkCentre, by the router | Pi-hole DNS and DHCP, Unbound, the Cloudflare tunnel, ntfy, Gatus |
-| [`percolator`](nodes/percolator/README.md) | 192.168.1.11 | ThinkCentre | Traefik, CrowdSec, LLDAP, Authelia, and the household apps (Vaultwarden, OpenCloud, Radicale, Immich, Paperless-ngx, Mealie, Vikunja, Actual Budget, FreshRSS, meowGram) |
-| [`cellar`](nodes/cellar/README.md) | 192.168.1.12 | ThinkCentre | Backups and their repository, Komodo, the Scrutiny hub |
-| [`mochaPot`](nodes/mochaPot/README.md) | 192.168.1.13 | Laptop with a touchscreen | Home Assistant, Music Assistant, the second Pi-hole, the wall screen |
-| [`grinder`](nodes/grinder/README.md) | 192.168.1.14 | Bare laptop board | n8n, pgvector, LiteLLM (a cloud model behind one address), Open WebUI, Immich's machine learning, Karakeep, FitTrackee, Traccar, ESPHome |
+| [`sieve`](nodes/sieve/README.md) | 192.168.1.10 | ThinkCentre, by the router | Pi-hole DNS and DHCP, Unbound, the Cloudflare tunnel, ntfy, Gatus, Speedtest Tracker |
+| [`percolator`](nodes/percolator/README.md) | 192.168.1.11 | ThinkCentre | Traefik, CrowdSec, LLDAP, Authelia, and the household apps (Vaultwarden, Radicale, Mealie, Vikunja, Actual Budget, FreshRSS, meowGram) |
+| [`cellar`](nodes/cellar/README.md) | 192.168.1.12 | ThinkCentre | Backups and their repository, Komodo, the Scrutiny hub, Home Assistant, ESPHome |
+| [`mochaPot`](nodes/mochaPot/README.md) | 192.168.1.13 | Laptop with a touchscreen | Music Assistant, the second Pi-hole, the wall screen; Karakeep, FitTrackee, Traccar (optional, not up yet) |
+| [`grinder`](nodes/grinder/README.md) | 192.168.1.14 | HP x360 | Immich and its machine learning, OpenCloud, Paperless-ngx; n8n, pgvector, LiteLLM (a cloud model behind one address), Open WebUI |
 
 Every node also runs its own Traefik, a Komodo agent and a Scrutiny collector.
 
@@ -59,7 +59,9 @@ Every node also runs its own Traefik, a Komodo agent and a Scrutiny collector.
 stacks/                     the apps, by group: network, identity, mail, apps, home,
                             automation, ai, monitoring, fleet-management, backup
 nodes/                      node.conf, local.env.example and the wrapper scripts, per machine
-scripts/                    fleet.py (plan and deploy a reviewed commit), images.py (digests)
+scripts/                    fleet.py (plan and deploy a reviewed commit), images.py (digests),
+                            fleet-macs.sh (each node's address and MAC)
+payload/                    what purrbrews-bootstrap runs to make a fresh machine a node
 fleet.json                  each node's tier, optional apps and prerequisites
 tailscale/                  remote access: the tailnet policy
 runbook.md                  dated decisions and the backlog: the why, not just the what
@@ -73,7 +75,9 @@ have, how to add an app or a node, how backups and updates work.
 
 A fresh machine becomes a node with
 [purrbrews-bootstrap](https://github.com/purrMonster/purrbrews-bootstrap), a
-separate small server that hands out SSH keys and sets up a new Debian install.
+separate small server that hands out SSH keys and sets up a new Debian install,
+and then runs this repo's [`payload/`](payload/README.md): the checkout, the
+node's settings, its static address and fixed MAC.
 
 ## Design principles
 

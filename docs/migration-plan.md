@@ -23,11 +23,11 @@ Code this plan depends on that does not exist yet. Everything else is in the rep
 
 | # | What | Built from | Needed by |
 |---|---|---|---|
-| W1 | The fleet's payload for purrbrews-bootstrap: static address and derived MAC, the checkout in `/opt/purrbrews`, `/opt/purrbrews/.env`, data directories, the fetch-only timer | `deprecated/init/` | Phase 1 |
-| W2 | The repository account on cellar (SFTP-only user, one folder, per-node keys), and the hub scripts without wake-on-LAN or the `roastery` remote | `deprecated/stacks/roastery/backup-target`, `stacks/backup/restic` | Phase 5 |
-| W3 | The recovery kit, built from americano | `deprecated/stacks/roastery/flask`, `deprecated/docs/flask.md` | Phase 5 |
-| W4 | Voice: Whisper, Piper, a satellite per ThinkCentre | nothing yet | Phase 9 |
-| W5 | Joining a node to the tailnet (it was a step of the old init) | `deprecated/init/purrbrews-init.sh`, `step_tailscale` | Phase 10 |
+| W1 | The fleet's payload for purrbrews-bootstrap: static address and derived MAC, the checkout in `/opt/purrbrews`, `/opt/purrbrews/.env`, data directories, the fetch-only timer. **Written 2026-11-18** (`payload/`), not yet run on a machine | `deprecated/init/` | Phase 1 |
+| W2 | **Written 2026-11-18** (`stacks/backup/restic/repo-setup.sh`, README). The repository account on cellar (SFTP-only user, one folder, per-node keys), and the hub scripts without wake-on-LAN or the `roastery` remote | `deprecated/stacks/roastery/backup-target`, `stacks/backup/restic` | Phase 4 |
+| W3 | **Written 2026-11-18** (`recovery/`, [recovery-kit.md](recovery-kit.md)). The recovery kit, built from americano | `deprecated/stacks/roastery/flask`, `deprecated/docs/flask.md` | Phase 4 |
+| W4 | **Written 2026-11-18** (`stacks/voice/`, [voice.md](voice.md)). Voice: Whisper, Piper, a satellite per ThinkCentre | nothing yet | Phase 9 |
+| W5 | **Written 2026-11-18** (the payload's `tailnet` step; [tailscale/README.md](../tailscale/README.md)). Joining a node to the tailnet (it was a step of the old init) | `deprecated/init/purrbrews-init.sh`, `step_tailscale` | Phase 10 |
 | W6 | Node READMEs rewritten; roastery wording swept out of app READMEs and comments | the old READMEs, in place | As each node comes up |
 
 ## Phase 0: save what exists (done)
@@ -35,7 +35,7 @@ Code this plan depends on that does not exist yet. Everything else is in the rep
 The owner decided that **every app starts empty** and has already backed up
 what is needed from the old nodes (owner, 2026-11-17). Nothing in this plan restores from
 the old fleet: no old data directory, secrets file or restic repository is
-carried over. Phase 5 makes a new repository and phase 6 brings each app up
+carried over. Phase 4 makes a new repository and phase 6 brings each app up
 empty.
 
 ## Phase 1: foundations
@@ -51,19 +51,13 @@ empty.
    where this was written.
 4. Bring up purrbrews-bootstrap on americano from its release image; put
    americano's public key in it; note the TLS pin.
-5. **W1, the payload.** What purrbrews-bootstrap already does and what is left:
-
-   | Old init step | Now |
-   |---|---|
-   | hostname, timezone, apt, ops user, SSH keys, SSH hardening, power, journald, Docker, firewall | purrbrews-bootstrap's own steps |
-   | repo (clone to `/opt/purrbrews`), directories (`/srv/data`, `/srv/media`, `/srv/dumps`) | payload |
-   | `/opt/purrbrews/.env` (`NODE`, `NODE_IP`, `PUID`, `PGID`, `DATA_DIR`, `MEDIA_DIR`) | payload. `_lib` reads `NODE` from it to know which node it is on |
-   | network (static address, MAC derived from the node name, rollback if the gateway stops answering) | payload, from `net-apply.sh` and `node-mac.sh` |
-   | timers (daily fetch, never a pull) | payload, from `purrbrews-pull.sh` |
-   | tailscale | phase 10 |
-
-   The payload is public (anyone on the LAN can download it), so it carries no
-   secret and not the domain, like this repo.
+5. **W1, the payload:** written 2026-11-18, in [`payload/`](../payload/README.md).
+   purrbrews-bootstrap does the general steps; `payload/purrbrews-node.sh` does
+   the rest: the checkout, `/opt/purrbrews/.env`, the data folders, `/etc/hosts`,
+   the daily fetch and, last, the static address with the node's fixed MAC.
+   Addresses come from `stacks/fleet.env`. Serve it from americano as its README
+   says. The payload is public (anyone on the LAN can download it), so it
+   carries no secret and not the domain, like this repo.
 6. Rehearse on one machine that holds nothing yet: Debian 13 netinst with the SSH
    server, the bootstrap one-liner with the payload, then `ssh barista@<address>`.
 
@@ -77,15 +71,23 @@ Needs: phase 1. The router still does DHCP and DNS until step 5.
 
 1. Set sieve up (ThinkCentre, living room, wired to the router). In `nodes/sieve`:
    `./setup-secrets.sh`, `sudo ./firewall.sh`.
-2. `unbound`, then `pihole`, as DNS only. From americano: `dig @192.168.1.10`
-   for a public name (recursion) and, after step 3, a local one.
+2. `unbound`, then `pihole`. **Pi-hole serves DHCP as soon as it starts**: its
+   compose file always enables it (the node with `RESOLVER=primary` is the
+   LAN's only DHCP server). So turn the router's DHCP off when Pi-hole first
+   starts, or the two hand out leases side by side. (On 2026-11-19 it ran a
+   night beside the router's: this step said "DNS only", which it never was.)
+   From americano: `dig @192.168.1.10` for a public name (recursion) and, after
+   step 3, a local one.
 3. `ntfy`, `traefik-edge`, `gatus`. Send a test alert and see it on the phone:
    monitoring is the last thing allowed to break.
-4. `netalertx`, `komodo-periphery` and `scrutiny-collector` can wait for phase 3.
-5. **DHCP handover.** Turn DHCP off on the Humax router, then
-   `bash stacks/network/pihole/enable-dhcp.sh --routers-dhcp-disabled` on sieve.
+4. `netalertx`, `speedtest-tracker` (from grinder, 2026-11-23), `komodo-periphery` and
+   `scrutiny-collector` can wait for phase 3.
+5. **DHCP handover.** With the router's DHCP off,
+   `bash stacks/network/pihole/enable-dhcp.sh --routers-dhcp-disabled` on sieve
+   checks the range and gateway, restarts Pi-hole, and confirms it's listening
+   on 67/udp.
    Reconnect one phone and one laptop; check lease, gateway and resolver.
-6. `cloudflared` once percolator has something to publish (phase 4).
+6. `cloudflared` once percolator has something to publish (phase 5).
 
 **Done when** a device that joins the Wi-Fi gets its lease and DNS from sieve,
 Gatus is green for what exists, and an alert reaches the phone. **Way back:**
@@ -95,25 +97,61 @@ back within a lease renewal, sooner if reconnected.
 ## Phase 3: cellar, fleet management
 
 1. Set cellar up with its 1 TB NVMe and second memory stick. `komodo`,
-   `scrutiny`, `traefik`.
+   `scrutiny`, `traefik`. Home Assistant is on cellar too (2026-11-22) but waits
+   for phase 7: it signs in through Authelia, which comes in phase 5.
 2. Copy Komodo Core's public key to sieve; bring up `komodo-periphery` and
    `scrutiny-collector` there. **Check** the merged collector: the node appears
    in Scrutiny under its name with its one disk.
-3. Leave `smb` and `persian-perch` out (optional in `fleet.json`). Leave backups
-   for phase 5.
+3. Leave `smb` and `persian-perch` out (optional in `fleet.json`). Backups are
+   the next phase.
 
 **Done when** Komodo lists cellar and sieve, and Scrutiny shows both nodes'
 disks. **Way back:** `./compose.sh --all down` on cellar; nothing depends on it yet.
 
-## Phase 4: percolator, ingress and identity
+## Phase 4: backups, on cellar
 
-No household data yet: that waits for backups (phase 5).
+Before percolator (owner, 2026-11-21): no node holds household data until the
+backups that would protect it run. At this point only sieve and cellar exist;
+each later node joins the backups in its own phase (`backup.sh install`, its
+key line on cellar, one `nightly` by hand) before any data goes on it.
+
+1. **W2, written 2026-11-18.** The order to switch it on is in
+   [stacks/backup/restic/README.md](../stacks/backup/restic/README.md), "Tying it
+   together": `backup.sh install` on cellar and its secrets, then each node's
+   `install` and its line in `restic/backup.keys`, then `repo-setup.sh` and
+   `dump-store-setup.sh` on cellar.
+2. Before that, on cellar: `findmnt /srv` and `df -h /srv` show the NVMe, and
+   `sudo ../../stacks/backup/restic/repo-setup.sh --check` prints the keys it would install.
+3. A new repository: `restic init` with a new password (every app starts
+   empty, so nothing is restored). If the old Drive copy is still there, move
+   it aside first: the drive-sync guard refuses to overwrite a different
+   repository on Drive, by design. The password and the crypt keys go to the
+   recovery kit the same day.
+4. Per node (sieve and cellar now): `sudo ./backup.sh install`, `keys`, authorise the lines on cellar,
+   `doctor`, then `nightly` by hand once, then `enable`.
+5. A restore test of one node's snapshot into a scratch directory, and the
+   Drive copy read back.
+6. The offline copy: one HDD in the dock after each successful prune, the two
+   alternating. Run a long SMART self-test on both first.
+7. **W3, written 2026-11-18.** The recovery kit, from americano, the same day the
+   new repository's keys exist: Ventoy on stick B, `recovery/make-flask.sh`, the
+   vault with `fill-vault.sh`, the paper, one offline boot of each stick
+   ([recovery-kit.md](recovery-kit.md), "Building it").
+
+**Done when** two nights in a row sieve and cellar have a fresh snapshot, the morning
+check is quiet, a restore test passed, and Drive holds the same repository.
+**Way back:** `sudo ./backup.sh disable` per node; nothing else reads the repository.
+
+## Phase 5: percolator, ingress and identity
+
+Backups run from phase 4, so percolator joins them before its apps hold anything.
 
 1. Set percolator up. Every app starts empty, so its data disk is wiped like
    the system disk; check first that the owner's backup of it is done.
 2. `traefik-ingress`, `crowdsec`.
 3. `mail-relay`, if the Purelymail app password exists (owner). Without it
-   Paperless, Vikunja and Vaultwarden will not start in phase 6.
+   Vikunja and Vaultwarden will not start in phase 6, nor Paperless (on
+   grinder) in phase 8.
 4. `lldap`, then `stacks/identity/lldap/lldap-bootstrap.sh`; create the service
    accounts (`scottishfold`, `pixiebob`, `sphynx`, one LLM account per caller in
    `llm_api_group`). `authelia`.
@@ -121,46 +159,21 @@ No household data yet: that waits for backups (phase 5).
    resolve; add cellar's and sieve's addresses to `FORWARD_AUTH_CLIENTS` if they
    changed; `sudo ./firewall.sh` on percolator.
 6. `homepage`, then `komodo-periphery` and `scrutiny-collector`.
+7. Backups: `sudo ./backup.sh install`, `keys`, its line in `restic/backup.keys`
+   on cellar, `doctor`, `nightly` by hand once, `enable`.
 
 **Done when** `authelia.${DOMAIN}` signs a person in, an admin page on sieve
 and one on cellar ask for that sign-in and let an admin through, and a
 household account is refused there. **Way back:** the other nodes' pages are
 reachable on their own ports while Authelia is down, as designed.
 
-## Phase 5: backups, on cellar
-
-The one phase with real code to write first (W2, W3). Until it is done, no
-node holds data that exists nowhere else.
-
-1. **W2.** On cellar: an SFTP-only account whose only folder is the repository
-   on the NVMe, with one line per node's backup key, the way the dump store is
-   already set up (`dump-store-setup.sh` is the model;
-   `deprecated/stacks/roastery/backup-target/setup.ps1` is what it replaces).
-2. **W2.** In `stacks/_lib/restic-env.sh` and `stacks/backup/restic`: drop
-   wake-on-LAN, rename what is named after roastery, let the hub read its own
-   repository by path, and rewrite the README. Extend the tests; the three
-   root-only ones must pass in CI.
-3. A new repository: `restic init` with a new password (every app starts
-   empty, so nothing is restored). If the old Drive copy is still there, move
-   it aside first: the drive-sync guard refuses to overwrite a different
-   repository on Drive, by design. The password and the crypt keys go to the
-   recovery kit the same day.
-4. Per node: `sudo ./backup.sh install`, `keys`, authorise the lines on cellar,
-   `doctor`, then `nightly` by hand once, then `enable`.
-5. A restore test of one node's snapshot into a scratch directory, and the
-   Drive copy read back.
-6. The offline copy: one HDD in the dock after each successful prune, the two
-   alternating. Run a long SMART self-test on both first.
-7. **W3.** The recovery kit, from americano.
-
-**Done when** two nights in a row every node has a fresh snapshot, the morning
-check is quiet, a restore test passed, and Drive holds the same repository.
-**Way back:** `sudo ./backup.sh disable` per node; nothing else reads the repository.
-
 ## Phase 6: percolator, the household apps
 
-One app at a time, in `node.conf` order: radicale, opencloud, vaultwarden,
-immich, paperless, mealie, vikunja, meowgram, actualbudget, freshrss, purrcafe.
+One app at a time, in `node.conf` order: radicale, vaultwarden, mealie,
+vikunja, meowgram, actualbudget, freshrss,
+purrcafe. (On 2026-11-23 Immich, OpenCloud and Paperless moved to grinder,
+phase 8. Karakeep, FitTrackee and Traccar came here from grinder that day and
+left for mochaPot on 2026-11-24: optional there, set aside for now.)
 
 Every app starts empty (owner, 2026-11-17). For each: bring it up, run its
 README's checklist, add or confirm its Gatus check, and let one night's backup
@@ -169,28 +182,44 @@ pass before the household puts anything into the next one.
 - OpenCloud and the other apps with upgrade gates record their version on a
   fresh install; nothing needs acknowledging.
 - meowGram: an empty install of 2.0.0 needs no dump first.
-- Immich: faces and search wait for phase 8.
 
 **Done when** each app's checklist is ticked in the runbook with what was seen.
 **Way back:** per app, `./compose.sh <app> down` and its data directory from
 the night before.
 
-## Phase 7: mochaPot, home
+## Phase 7: home (Home Assistant on cellar, then mochaPot)
 
-1. Set mochaPot up through its USB Ethernet adapter. `pihole-secondary` first;
+Home Assistant moved from mochaPot to cellar on 2026-11-22
+([hardware.md](hardware.md), "When a node goes down").
+
+1. On cellar: `homeassistant`, onboarded fresh; the `configuration.yaml` steps
+   in [its README](../stacks/home/homeassistant/README.md) (`trusted_proxies`
+   is cellar's `proxy` subnet, `172.30.12.0/24`, and sieve's address; the
+   recorder; sign-in through Authelia). `sudo ./firewall.sh` for port 8123.
+   **Check** Bluetooth: `bluetoothctl list` on cellar. The ThinkCentres may have
+   no Bluetooth; if so, a USB adapter or an ESPHome Bluetooth proxy, or none if
+   nothing needs it. Then `esphome` (from grinder, 2026-11-23): its dashboard
+   on `:6052` and Home Assistant's ESPHome integration find the first sensor.
+2. On sieve: `./render-configs.sh`, recreate Pi-hole and cloudflared, so `homeassistant.${DOMAIN}` and
+   `esphome.${DOMAIN}` point at cellar.
+3. Set mochaPot up through its USB Ethernet adapter. `pihole-secondary` first;
    check it answers and that sieve's DHCP hands out both resolvers.
-2. `homeassistant`, onboarded fresh, set `trusted_proxies` in its
-   UI to the `proxy` subnet and sieve's address; `musicassistant`; `traefik`.
-   **Check** the merged Traefik with host-networked apps: all three pages open
-   through it.
-3. `komodo-periphery`, `scrutiny-collector` (it uses
+4. `musicassistant`, `traefik`. **Check** the merged Traefik with
+   host-networked apps: Pi-hole's and Music Assistant's pages open through it.
+5. `komodo-periphery`, `scrutiny-collector` (it uses
    `nodes/mochaPot/scrutiny-collector.yaml` for the SanDisk), the kiosk
-   (`stacks/home/kiosk`).
+   (`stacks/home/kiosk`, showing Home Assistant on cellar), backups.
+6. Later, when the owner asks: the self-tracking apps, `karakeep`,
+   `fittrackee`, `traccar` (optional on mochaPot since 2026-11-24). Their first
+   visits are in mochaPot's README; the phone's Traccar server becomes
+   `http://192.168.1.13:5055`. Watch the SanDisk: it's the smallest and least
+   trusted disk in the fleet, and these are the apps that grow.
 
-**Done when** the three pages open by name, the kiosk shows the dashboard after
-a reboot, and stopping sieve's Pi-hole for a minute leaves name resolution working.
+**Done when** `homeassistant.${DOMAIN}` signs in through Authelia and with the
+local account, the kiosk shows the dashboard after a reboot of mochaPot, and
+stopping sieve's Pi-hole for a minute leaves name resolution working.
 
-## Phase 8: grinder, automation and AI
+## Phase 8: grinder, photos, files, documents, automation and AI
 
 1. (owner) Choose the provider and model; make an API key for the fleet with
    a spending limit. Still open (2026-11-17): LiteLLM takes any endpoint that
@@ -199,10 +228,15 @@ a reboot, and stopping sieve's Pi-hole for a minute leaves name resolution worki
 3. `litellm` ([its README](../stacks/ai/litellm/README.md)): healthy, and
    `llm.${DOMAIN}` answers 401 to a request without credentials. Then
    `openwebui`: the model `default` is listed and answers.
-4. `immich-ml`; `sudo ./firewall.sh`; from percolator `curl` its port, from
-   sieve confirm it is refused. Start Immich's jobs and watch grinder's load for
-   a day.
-5. The self-tracking apps, `esphome`, `speedtest-tracker`, `traefik` and the agents.
+4. `traefik` early this time (the next two have no direct port). Then
+   `immich-ml` and `immich` (copy the mail relay's `ca.crt` from percolator
+   first: [its README](../stacks/apps/immich/README.md)): its checklist;
+   confirm 3003 is not reachable from another node; start Immich's jobs and
+   watch grinder's load for a day. Then `opencloud`: its README's checklist,
+   the CSP check from the Backlog. Then `paperless` (its `prepare.sh` builds the
+   relay bundle from the copied `ca.crt`). One night's backup behind each
+   before the household uses it.
+5. The agents. Backups, as on every node.
 6. `pourover`, last and only if wanted (`--include-optional pourover`): try
    its planning against the cloud model with one harmless message first.
 
@@ -212,22 +246,31 @@ costs nothing; the apps that call it queue or show an error.
 
 ## Phase 9: voice (W4)
 
-Not designed yet. Decided: each ThinkCentre (sieve, percolator, cellar) has a
-USB speaker and a conference-room mic and runs both engines itself, Whisper
-for speech-to-text and Piper for text-to-speech, with Home Assistant on
-mochaPot deciding what to do (owner, 2026-11-17).
+Needs: phase 7 (Home Assistant on cellar), and the speaker and mic in each
+room. Each ThinkCentre (sieve, percolator, cellar) runs Whisper, Piper and a
+satellite (owner, 2026-11-17); Home Assistant on cellar decides what to do.
+Written 2026-11-18 as `stacks/voice/`; the design and the steps are in
+[voice.md](voice.md).
 
-To decide first: which Whisper model the i3s can run in real time, with
-percolator's load in mind, since it runs the engines alongside the household
-apps; the wake word; and how audio devices are passed to a container on Debian. Then a
-`stacks/voice/` group, each image pinned by tag and digest, and one room
-proven end to end before the other two.
+1. sieve (the living room) first: `host-setup.sh` for audio, then the three
+   apps, then the Wyoming and ESPHome integrations and a room assistant in HA
+   ([voice.md](voice.md), "Bringing up a room").
+2. Measure: the speech-to-text time in HA's Assist debug view, written in the
+   runbook. Over about two seconds, `tiny-int8` on that node.
+3. Then percolator and cellar, the same way.
+
+**Done when** each room answers its wake word from its own speaker, and the
+speech-to-text times are in the runbook. **Way back:** `./compose.sh <app> down`
+for the three apps; the integrations in HA can be deleted; `host-setup.sh` lists
+what it changed on the machine.
 
 ## Phase 10: the ways in from outside
 
-1. **W5**, the tailnet: join each node (UFW stays the only gate, as before),
-   americano and the phone. Take the Remote Desktop grant out of
-   `tailscale/policy.hujson`.
+1. **W5**, the tailnet (written 2026-11-18): the policy pasted into the admin
+   console and split DNS set ([tailscale/README.md](../tailscale/README.md)),
+   then each node with the bootstrap one-liner and `--only tailnet`, americano
+   and the phone. UFW stays the only gate, as before. The Remote Desktop grant
+   is already out of `tailscale/policy.hujson`.
 2. The Cloudflare tunnel's routes in one pass (opencloud, radicale, cafe, meow,
    and the rest of the template), then the check that tunnel visitors show
    their own address in the logs.

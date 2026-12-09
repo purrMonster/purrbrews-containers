@@ -55,11 +55,11 @@ but have settings or templates (`restic` on every node, `kiosk` on mochaPot).
 
 | Node | Role | |
 |---|---|---|
-| `sieve` | Network: DNS, DHCP, tunnel, alerting | [nodes/sieve](../nodes/sieve/README.md) |
-| `percolator` | Ingress, identity (SSO) and the daily apps | [nodes/percolator](../nodes/percolator/README.md) |
-| `cellar` | Backups (the repository too, since the rebuild), file shares, Komodo, the Scrutiny hub | [nodes/cellar](../nodes/cellar/README.md) |
-| `mochaPot` | Home automation, music, the wall screen, secondary DNS | [nodes/mochaPot](../nodes/mochaPot/README.md) |
-| `grinder` | Automation, AI (LiteLLM, Immich ML), self-tracking | [nodes/grinder](../nodes/grinder/README.md) |
+| `sieve` | Network: DNS, DHCP, tunnel, alerting, the line's speed tests | [nodes/sieve](../nodes/sieve/README.md) |
+| `percolator` | Ingress, identity (SSO), the daily apps | [nodes/percolator](../nodes/percolator/README.md) |
+| `cellar` | Backups (the repository too, since the rebuild), file shares, Komodo, the Scrutiny hub, Home Assistant, ESPHome | [nodes/cellar](../nodes/cellar/README.md) |
+| `mochaPot` | Music, the wall screen, secondary DNS, self-tracking (optional) | [nodes/mochaPot](../nodes/mochaPot/README.md) |
+| `grinder` | Photos (Immich), files (OpenCloud), documents (Paperless); automation, AI (LiteLLM, Immich ML) | [nodes/grinder](../nodes/grinder/README.md) |
 
 roastery, the Windows workstation, is out of the fleet; its stacks and PowerShell
 twins are under [`../deprecated/`](../deprecated/ABOUT.md).
@@ -183,16 +183,16 @@ defines, a template that isn't gitignored, an app no node runs, two apps with on
 ## Adding a node
 
 1. A `<NODE>_LAN_IP` line in `fleet.env`, and the node set up with purrbrews-bootstrap
-   and its payload ([migration plan](../docs/migration-plan.md), phase 1).
+   and this repo's [payload](../payload/README.md). Its MAC is derived from its name.
 2. `nodes/<node>/` with the five wrapper scripts copied from any other node,
    `node.conf`, `local.env.example` (with its own `PROXY_SUBNET`) and `README.md`.
 3. In its `APPS`: `traefik`, `komodo-periphery` and `scrutiny-collector` as they are.
    They take the node's name from `NODE` and the disk from `DISK_DEVICE`. Its IP goes
    in percolator's `FORWARD_AUTH_CLIENTS`. `TOOLS=(restic)`.
 4. An entry in `fleet.json`, and its checks in Gatus.
-5. Backups: `sudo ./backup.sh keys`, then its lines in the hub's repository
-   account and `backup/restic/dump-store.keys`. The hub's morning check picks the
-   node up by itself.
+5. Backups: `sudo ./backup.sh keys`, then its line in the hub's
+   `backup/restic/backup.keys` and `repo-setup.sh` and `dump-store-setup.sh` run
+   there. The hub's morning check picks the node up by itself.
 
 ## Backups
 
@@ -207,18 +207,24 @@ Decided 2026-09-27 (`deprecated/runbook.md`); re-targeted in the 2026-11 rebuild
    every `secrets.env.local` and `/etc/purrbrews`) straight into the restic
    repository, over SFTP, `--host <node> --tag files`.
 
-The repository lived on roastery; it moves to cellar, the backup hub
-(`BACKUP_HUB=true` in its `node.conf`). The hub backs up the dump store
+An app in `APPS` that has never been started on the node is left out, with a
+note in the log: the apps come up one at a time, and one that hasn't run has
+nothing to back up. The sign is its data folder (or, for an app with only
+database lines, its container). Once that exists the app is backed up like the
+rest, and a file it needs going missing fails the night. `backup.sh plan`
+shows everything, started or not.
+
+The repository lived on roastery; since the 2026-11 rebuild it is on cellar,
+the backup hub (`BACKUP_HUB=true` in its `node.conf`), in an SFTP-only account
+chrooted to `BACKUP_REPO_ROOT`. cellar reaches it through that account too. The hub backs up the dump store
 (`--tag dumps`), prunes, copies the repository to Google Drive and checks each
 morning that everything above happened; [backup/restic/README.md](backup/restic/README.md)
 has that side and the order to switch it all on.
 
-**Not ready yet:** the SFTP account for the repository on cellar isn't written,
-and the hub's scripts and README still speak of waking roastery
-([migration plan](../docs/migration-plan.md), phase 5). No node backs up until
-that phase is done.
+**Switched on in phase 4** of the [migration plan](../docs/migration-plan.md)
+(2026-11-23): the account and the repository on cellar, cellar first.
 
-`BACKUP_REPOSITORY`, `DUMP_DIR` and `DUMP_STORE_HOST` are in `fleet.env`; `restic`
+`BACKUP_REPOSITORY`, `BACKUP_REPO_ROOT`, `DUMP_DIR` and `DUMP_STORE_HOST` are in `fleet.env`; `restic`
 is in every node's `TOOLS`, and its `secrets.hook` makes the repository password
 on the hub and asks for it everywhere else, plus the ntfy URL for failure alerts.
 One key per node (`/root/.ssh/purrbrews-backup`), pinned host keys in `/etc/purrbrews`.

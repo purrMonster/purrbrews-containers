@@ -17,6 +17,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -89,6 +90,28 @@ def copy_repo(tmp):
     return root
 
 
+
+class ScriptModes(unittest.TestCase):
+    # The docs tell the owner to run these as ./<path>; checked out without the
+    # executable bit they fail with "Permission denied" (lldap-bootstrap.sh on
+    # percolator, 2026-11-24). Libraries are sourced and prepare.sh, start.sh and
+    # require-bundle.sh are run with bash or mounted, so they don't need it.
+    NOT_RUN_DIRECTLY = {'prepare.sh', 'start.sh', 'require-bundle.sh'}
+
+    def test_scripts_run_by_hand_are_executable(self):
+        out = subprocess.run(['git', 'ls-files', '-s', '--', '*.sh'], cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout
+        bad = []
+        for line in out.splitlines():
+            mode, _, _, path = line.split(maxsplit=3)
+            if '/_lib/' in path or path.startswith('payload/lib/') or path.startswith('deprecated/'):
+                continue
+            if Path(path).name in self.NOT_RUN_DIRECTLY:
+                continue
+            if mode != '100755':
+                bad.append(path)
+        self.assertEqual(bad, [])
+
 class DNS(unittest.TestCase):
     def test_fixed_dhcp_roles_ignore_legacy_env_switch(self):
         primary = (app('pihole') / 'docker-compose.yml').read_text()
@@ -101,7 +124,7 @@ class DNS(unittest.TestCase):
     def test_actual_routes(self):
         # Which node answers for a name comes from node.conf: the node whose APPS runs the app.
         lines, hosts = dns.records(ROOT, 'example.test', io.StringIO(FLEET), '192.168.1.20 americano')
-        for host, ip in [('authelia', 11), ('opencloud', 11), ('radicale', 11), ('komodo', 12), ('homeassistant', 13),
+        for host, ip in [('authelia', 11), ('opencloud', 14), ('immich', 14), ('paperless', 14), ('karakeep', 13), ('traccar', 13), ('esphome', 12), ('speedtest', 10), ('radicale', 11), ('komodo', 12), ('homeassistant', 12),
                          ('n8n', 14), ('llm', 14), ('pihole', 10), ('pihole-mochapot', 13)]:
             self.assertIn(f'address=/{host}.example.test/192.168.1.{ip}', lines)
             self.assertIn(f'local=/{host}.example.test/', lines)
@@ -165,6 +188,31 @@ class DNS(unittest.TestCase):
             self.assertIn('02:00:00:00:00:10,192.168.1.10,sieve', leases)
             self.assertIn('aa:bb:cc:dd:ee:ff,192.168.1.30,workstation', leases)
             self.assertNotIn('PIHOLE_DHCP_HOSTS', outputs['mochaPot'])
+
+
+class DHCPHandover(unittest.TestCase):
+    # enable-dhcp.sh's range check read only the node's .env.local; LAN_CIDR
+    # and GATEWAY moved to fleet.env in the restructure, and the handover died
+    # on a KeyError (2026-11-19). Run its check as sieve would.
+    def check(self, env_local):
+        script = (app('pihole') / 'enable-dhcp.sh').read_text()
+        block = re.search(r"^python3 - \"\$DIR\" \"\$LIB\" <<'PY'\n(.*?)^PY$", script, re.M | re.S).group(1)
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        (tmp / '.env.local').write_text(env_local)
+        return subprocess.run([sys.executable, '-c', block, str(tmp), str(STACKS / '_lib')],
+                              capture_output=True, text=True)
+
+    def test_sieves_range_passes_with_the_fleet_settings(self):
+        example = (NODE_DIRS / 'sieve' / 'local.env.example').read_text()
+        r = self.check(example)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('192.168.1.50–192.168.1.250; gateway 192.168.1.1', r.stdout)
+
+    def test_a_range_over_the_gateway_is_refused(self):
+        r = self.check('PIHOLE_DHCP_START=192.168.1.1\nPIHOLE_DHCP_END=192.168.1.250\n')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('refusing activation', r.stdout + r.stderr)
 
 
 class Render(unittest.TestCase):
@@ -330,6 +378,22 @@ class Layout(unittest.TestCase):
             run |= set(conf['APPS'])
         self.assertEqual(sorted(set(homes) - run), [], 'apps no node.conf runs: add them to a node or move them to deprecated/')
 
+    def test_voice_runs_on_the_three_thinkcentres(self):
+        # One room each (owner, 2026-11-17): engines and satellite together.
+        voice = {'whisper', 'piper', 'voice-satellite'}
+        for node in NODES:
+            apps = set(node_conf(node)['APPS'])
+            if node in ('sieve', 'percolator', 'cellar'):
+                self.assertLessEqual(voice, apps, node)
+            else:
+                self.assertFalse(voice & apps, node)
+        fleet = (STACKS / 'fleet.env').read_text()
+        for key in ['VOICE_LANGUAGE', 'VOICE_WHISPER_MODEL', 'VOICE_PIPER_VOICE']:
+            self.assertRegex(fleet, rf'(?m)^{key}=\S+$')
+        satellite = (app('voice-satellite') / 'docker-compose.yml').read_text()
+        self.assertIn('DISABLE_PERIPHERAL_API: "1"', satellite)
+        self.assertIn('network_mode: host', satellite)
+
     def test_every_node_uses_the_same_network_name_with_a_fixed_subnet(self):
         # One name everywhere, so an app can move between nodes without an edit,
         # and a pinned subnet, so firewall.sh works before any container has run.
@@ -369,7 +433,7 @@ class Layout(unittest.TestCase):
     def test_node_local_files_are_gitignored(self):
         for path in ['nodes/sieve/.env.local', 'stacks/monitoring/ntfy/secrets.env.local',
                      'stacks/fleet-management/komodo-periphery/keys/core.pub', 'stacks/backup/restic/cache/x',
-                     'stacks/backup/restic/dump-store.keys', 'stacks/backup/restic/secrets.env.local',
+                     'stacks/backup/restic/backup.keys', 'stacks/backup/restic/secrets.env.local',
                      'stacks/ai/litellm/secrets.env.local', '.env', '.fleet/sieve.json',
                      'deprecated/stacks/roastery/traefik/secrets.env.local',
                      'deprecated/stacks/roastery/backup-target/authorized_keys']:
@@ -479,6 +543,29 @@ class Layout(unittest.TestCase):
     NOT_WATCHED = set()
 
     @unittest.skipUnless(yaml, 'needs PyYAML (apt install python3-yaml)')
+    def test_gatus_watches_only_what_exists(self):
+        # A fresh fleet comes up one node at a time; with every GATUS_WATCH_*
+        # false (sieve's local.env.example), only sieve's own core is checked,
+        # so a node that isn't built yet sends no DOWN alert (2026-11-19).
+        example = (NODE_DIRS / 'sieve' / 'local.env.example').read_text()
+        switches = re.findall(r'(?m)^(GATUS_WATCH_[A-Z]+)=false$', example)
+        compose = (app('gatus') / 'docker-compose.yml').read_text()
+        for key in switches:
+            self.assertIn(f'{key}: ${{{key}:-true}}', compose, key)
+        text = (app('gatus') / 'config/config.yaml').read_text()
+        used = set(re.findall(r'enabled: \$\{(GATUS_WATCH_[A-Z]+)\}', text))
+        self.assertEqual(used, set(switches))
+        env = dict.fromkeys(switches, 'false')
+        config = yaml.safe_load(re.sub(r'\$\{([A-Z_]+)\}', lambda m: env.get(m.group(1), 'x'), text))
+        on = {e['name'] for e in config['endpoints'] if e.get('enabled', True) is not False}
+        self.assertEqual(on, {'healthchecks.io heartbeat', 'pihole → unbound (recursion)', 'pihole local override',
+                              'dnssec validation', 'pihole web', 'traefik', 'ntfy', 'ntfy (public)', 'gateway',
+                              'internet'})
+        for e in config['endpoints']:
+            if re.search(r'192\.168\.1\.1[1-4]\b', str(e.get('url', ''))):
+                self.assertIs(e.get('enabled'), False, f'{e["name"]} watches another node without a switch')
+
+    @unittest.skipUnless(yaml, 'needs PyYAML (apt install python3-yaml)')
     def test_every_route_has_an_end_to_end_check(self):
         routed = set()
         for file in STACKS.rglob('*'):
@@ -554,19 +641,42 @@ class Firewall(unittest.TestCase):
 
     def test_host_networked_apps_allow_the_proxy_network(self):
         out = self.dry_run('mochaPot', 'PROXY_SUBNET=172.30.13.0/24\n')
-        for port in [8123, 8095, 8081]:
+        for port in [8095, 8081]:
             self.assertIn(f'allow proto tcp from 172.30.13.0/24 to any port {port}', out)
+        self.assertNotIn('port 8123', out)  # Home Assistant is on cellar now
         self.assertNotIn('port 67', out)
-        out = self.dry_run('grinder', '', network_subnet='172.18.0.0/16')
-        self.assertIn('allow proto tcp from 172.18.0.0/16 to any port 6052', out)
+        out = self.dry_run('cellar', '', network_subnet='172.18.0.0/16')
+        self.assertIn('allow proto tcp from 172.18.0.0/16 to any port 6052', out)  # ESPHome
         # published ports are matched after DNAT, on the container's port
+        # (FitTrackee, on mochaPot since 2026-11-24)
+        out = self.dry_run('mochaPot', 'PROXY_SUBNET=172.30.13.0/24\n')
         self.assertIn('route allow proto tcp from 192.168.1.0/24 to any port 5000', out)
         self.assertNotIn('port 5001', out)
+        out = self.dry_run('percolator', "FORWARD_AUTH_CLIENTS=192.168.1.10\nMAIL_RELAY_CLIENTS='192.168.1.13'\n")
+        self.assertNotIn('port 5000', out)
+
+    def test_voice_answers_home_assistant_only(self):
+        # Wyoming and the ESPHome API have no authentication: cellar (Home
+        # Assistant) is the only address let in, on every voice node.
+        extra = {'percolator': "FORWARD_AUTH_CLIENTS=192.168.1.10\nMAIL_RELAY_CLIENTS='192.168.1.13'\n"}
+        for node in ['sieve', 'percolator', 'cellar']:
+            out = self.dry_run(node, 'PROXY_SUBNET=172.31.10.0/24\n' + extra.get(node, ''))
+            for rule in ['route allow proto tcp from 192.168.1.12 to any port 10300',
+                         'route allow proto tcp from 192.168.1.12 to any port 10200',
+                         'allow proto tcp from 192.168.1.12 to any port 6053',
+                         'allow proto udp from 192.168.1.12 to any port 5353']:
+                self.assertIn(rule, out, node)
+            self.assertNotIn('from 192.168.1.13 to any port 10300', out, node)  # mochaPot no longer
+            for port in [10300, 10200, 6053]:
+                self.assertNotRegex(out, rf'from 192\.168\.1\.0/24 to any port {port}\b', node)
 
     def test_cellar_and_bad_tokens(self):
-        out = self.dry_run('cellar', '')
+        out = self.dry_run('cellar', 'PROXY_SUBNET=172.30.12.0/24\n')
         for port in [80, 443, 9120, 8080]:
             self.assertIn(f'route allow proto tcp from 192.168.1.0/24 to any port {port}', out)
+        # Home Assistant (host-networked) from the LAN and from this node's Traefik
+        self.assertIn('allow proto tcp from 192.168.1.0/24 to any port 8123', out)
+        self.assertIn('allow proto tcp from 172.30.12.0/24 to any port 8123', out)
         self.assertNotIn('port 445', out)  # smb stays closed until its rule is uncommented
         with tempfile.TemporaryDirectory() as tmp:
             root = copy_repo(tmp)
@@ -748,6 +858,76 @@ class Backup(unittest.TestCase):
         for node in NODES:
             self.assertIn('restic', node_conf(node)['TOOLS'], node)
 
+    def test_the_repository_is_on_the_hub(self):
+        fleet = {k: v for k, _, v in (l.partition('=') for l in (STACKS / 'fleet.env').read_text().splitlines())
+                 if k and not k.startswith('#')}
+        m = re.fullmatch(r'sftp:([a-z_][a-z0-9_-]*)@([0-9.]+):(/[A-Za-z0-9._/-]+)', fleet['BACKUP_REPOSITORY'])
+        self.assertTrue(m, fleet['BACKUP_REPOSITORY'])
+        self.assertEqual(m.group(2), fleet['CELLAR_LAN_IP'], 'the repository is on cellar, the hub')
+        self.assertRegex(fleet['BACKUP_REPO_ROOT'], r'^/[A-Za-z0-9._/-]+$')
+
+    def test_nothing_live_wakes_roastery(self):
+        # The repository moved to cellar, which doesn't sleep (W2, 2026-11-18).
+        files = [*STACKS.rglob('*.sh'), *STACKS.rglob('*.service'), *STACKS.rglob('*.timer'), *NODE_DIRS.rglob('*')]
+        for file in files:
+            if file.is_file():
+                text = file.read_text(errors='replace')
+                for word in ['wake_roastery', 'ROASTERY_WOL_MAC', 'PBROASTERY', 'send_magic_packet', 'roastery:']:
+                    self.assertNotIn(word, text, f'{file.relative_to(ROOT)}: {word}')
+
+    def repo_path(self, node, env_local):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        root = copy_repo(tmp)
+        (root / 'nodes' / node / '.env.local').write_text(env_local)
+        script = ('source "$1/stacks/_lib/common.sh"; source "$LIB/restic-env.sh"; '
+                  'load_node "$1/nodes/$2"; repo_local_path')
+        return subprocess.run(['bash', '-c', script, '_', str(root), node], capture_output=True, text=True,
+                              env=dict(os.environ, RESTIC_PASSWORD='test'))
+
+    def test_the_hub_finds_the_repository_inside_the_chroot(self):
+        result = self.repo_path('cellar', '')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '/srv/backup/restic')
+        other = self.repo_path('percolator', '')
+        self.assertNotEqual(other.returncode, 0)
+        self.assertIn('only on disk on the backup hub', other.stderr)
+        local = self.repo_path('percolator', 'BACKUP_REPOSITORY=/mnt/usb/restic\n')
+        self.assertEqual(local.stdout, '/mnt/usb/restic', local.stderr)
+
+    def repo_setup(self, keys):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        root = copy_repo(tmp)
+        (root / '.env').write_text('NODE=cellar\nNODE_IP=192.168.1.12\n')
+        key = tmp / 'purrbrews-backup'
+        (tmp / 'purrbrews-backup.pub').write_text('ssh-ed25519 AAAAhub purrbrews-backup@cellar\n')
+        (tmp / 'backup.keys').write_text(keys)
+        env = dict(os.environ, BACKUP_KEY=str(key), BACKUP_KEYS_FILE=str(tmp / 'backup.keys'))
+        return subprocess.run(['bash', str(app('restic', root) / 'repo-setup.sh'), '--check'],
+                              capture_output=True, text=True, env=env)
+
+    def test_repo_setup_pins_every_key_to_its_node(self):
+        result = self.repo_setup('# a comment\n'
+                                 'percolator from="192.168.1.11" ssh-ed25519 AAAAperc purrbrews-backup@percolator\n'
+                                 'sieve from="192.168.1.10" ssh-ed25519 AAAAsieve purrbrews-backup@sieve  # trailing\n')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = [line for line in result.stdout.splitlines() if line.startswith('from=')]
+        self.assertEqual(lines, [
+            'from="192.168.1.12",restrict ssh-ed25519 AAAAhub purrbrews-backup@cellar',
+            'from="192.168.1.11",restrict ssh-ed25519 AAAAperc purrbrews-backup@percolator',
+            'from="192.168.1.10",restrict ssh-ed25519 AAAAsieve purrbrews-backup@sieve'])
+        self.assertIn('chroot /srv/backup, repository /srv/backup/restic', result.stdout)
+
+    def test_repo_setup_refuses_bad_lines(self):
+        for line, why in [('roastery from="192.168.1.20" ssh-ed25519 AAAA x', "isn't a node"),
+                          ('cellar from="192.168.1.12" ssh-ed25519 AAAA x', 'is the hub'),
+                          ('sieve ssh-ed25519 AAAA x', 'from='),
+                          ('sieve from="192.168.1.10" ssh-rsa AAAA x', 'ssh-ed25519')]:
+            result = self.repo_setup(line + '\n')
+            self.assertNotEqual(result.returncode, 0, line)
+            self.assertIn(why, result.stderr, line)
+
     def test_only_the_hub_installs_the_hub_timers(self):
         script = ('source "$1/stacks/_lib/common.sh"; load_node "$1/nodes/$2"; '
                   'eval "$(sed -n \'/^node_units()/,/^}/p\' "$1/stacks/_lib/backup.sh")"; node_units')
@@ -778,7 +958,10 @@ class Backup(unittest.TestCase):
     def test_excludes_are_scoped_to_their_app(self):
         out = self.plan('percolator').stdout
         self.assertIn('/srv/data/vaultwarden/**/db.sqlite3*', out)
+        self.assertNotIn('/srv/data/immich', out)
+        out = self.plan('grinder').stdout
         self.assertIn('/srv/data/immich/library/thumbs', out)
+        self.assertIn('immich/immich.pgdump', out)
         self.assertNotIn('/srv/data/immich/**/db.sqlite3', out)
 
     @unittest.skipUnless(AS_ROOT and shutil.which('restic') and shutil.which('sqlite3') and shutil.which('setpriv'),
@@ -797,7 +980,10 @@ class Backup(unittest.TestCase):
         (data / 'vaultwarden/icon_cache/a.png').write_text('png')
         (root / '.env').write_text(f'NODE_IP=192.168.1.11\nDATA_DIR={data}\n')
         node = root / 'nodes/percolator'
-        node.joinpath('node.conf').write_text('APPS=(vaultwarden)\n')
+        # netalertx has never run here (no data at all): left out, not a failure.
+        # persian-perch has run but its optional database isn't there yet.
+        (data / 'persian-perch').mkdir()
+        node.joinpath('node.conf').write_text('APPS=(vaultwarden netalertx persian-perch)\n')
         (node / '.env.local').write_text(f'BACKUP_REPOSITORY={repo}\nDUMP_DIR={dumps}\nDUMP_STORE_HOST=192.168.1.11\n')
         (app('restic', root) / 'secrets.env.local').write_text('RESTIC_PASSWORD=test\n')
         env = dict(os.environ, BACKUP_KEY=str(tmp / 'key'), BACKUP_ETC=str(tmp / 'etc'),
@@ -815,33 +1001,73 @@ class Backup(unittest.TestCase):
         self.assertNotIn('db.sqlite3', listing)   # the live database: the dump has it
         self.assertNotIn('icon_cache', listing)
         self.assertIn('.env.local', listing)      # the node's own settings always go
+        self.assertIn('not started on this node yet, so not backed up: netalertx', result.stdout)
+        self.assertIn('persian-perch/persian-perch: nothing at', result.stdout)
         store = subprocess.run(['bash', str(node / 'backup.sh'), 'store'], env=env, capture_output=True, text=True)
         self.assertEqual(store.returncode, 0, store.stderr)
+        # Once an app has run, its missing files fail the night again.
+        (data / 'netalertx').mkdir()
+        again = subprocess.run(['bash', str(node / 'backup.sh'), 'nightly'], env=env, capture_output=True, text=True)
+        self.assertNotEqual(again.returncode, 0, again.stdout)
+        self.assertIn('netalertx', again.stdout + again.stderr)
+
+    @unittest.skipUnless(AS_ROOT and shutil.which('rsync') and shutil.which('rrsync'), 'needs root, rsync and rrsync')
+    def test_push_lands_the_dumps_and_fails_when_rsync_discards_them(self):
+        # sieve, 2026-11-23: Debian 13's rsync couldn't make the partial dir on
+        # cellar, discarded every file, exited 0, and the night said OK.
+        tmp = Path(tempfile.mkdtemp(dir='/tmp'))
+        self.addCleanup(shutil.rmtree, tmp)
+        root = copy_repo(tmp)
+        dumps, store = tmp / 'dumps', tmp / 'store'
+        (dumps / 'sieve/pihole').mkdir(parents=True)
+        (dumps / 'sieve/pihole/gravity.sql.gz').write_text('dump')
+        store.mkdir()
+        (root / '.env').write_text(f'NODE=sieve\nNODE_IP=192.168.1.10\nDATA_DIR={tmp / "data"}\n')
+        node = root / 'nodes/sieve'
+        (node / '.env.local').write_text(f'DUMP_DIR={dumps}\nDUMP_STORE_HOST=192.168.1.12\n')
+        bin_dir = fake_bin(tmp / 'bin')
+        ssh = bin_dir / 'ssh'
+        # The store side as cellar has it: the key pinned to `rrsync -wo <store>`.
+        ssh.write_text('#!/usr/bin/env bash\n'
+                       # rsync passes `-l dumps 192.168.1.12` or `dumps@192.168.1.12`
+                       'while [[ $# -gt 0 && "$1" != 192.168.1.12 && "$1" != *@192.168.1.12 ]]; do shift; done\n'
+                       '[[ $# -gt 0 ]] || { echo "fake ssh: no host" >&2; exit 255; }; shift\n'
+                       '[[ -z "${FAKE_DISCARD:-}" ]] || { echo "Unable to create partial-dir for x -- discarding completed file." >&2; exit 0; }\n'
+                       f'SSH_ORIGINAL_COMMAND="$*" exec rrsync -wo {store}\n')
+        ssh.chmod(0o755)
+        env = dict(os.environ, BACKUP_KEY=str(tmp / 'key'), BACKUP_ETC=str(tmp / 'etc'),
+                   BACKUP_LOCK=str(tmp / 'lock'), PATH=f"{bin_dir}:{os.environ['PATH']}")
+        ok = subprocess.run(['bash', str(node / 'backup.sh'), 'push'], env=env, capture_output=True, text=True)
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertEqual((store / 'pihole/gravity.sql.gz').read_text(), 'dump')
+        bad = subprocess.run(['bash', str(node / 'backup.sh'), 'push'], env=dict(env, FAKE_DISCARD='1'),
+                             capture_output=True, text=True)
+        self.assertNotEqual(bad.returncode, 0, bad.stdout + bad.stderr)
+        self.assertIn('pushing the dumps', bad.stderr)
 
     @unittest.skipUnless(AS_ROOT and all(shutil.which(c) for c in ['restic', 'rclone', 'flock']),
                          'needs root, restic, rclone and flock')
     def test_drive_sync_never_mirrors_an_empty_or_different_repository(self):
-        # cellar's drive-sync makes Drive match roastery. After roastery was
-        # wiped (2026-10-07), an empty or re-initialised repository there must
-        # stop the sync instead of replacing the offsite copy.
+        # cellar's drive-sync makes Drive match the repository on cellar's disk.
+        # An empty or re-initialised repository there (roastery's was wiped
+        # 2026-10-07) must stop the sync instead of replacing the offsite copy.
         tmp = Path(tempfile.mkdtemp(dir='/tmp'))
         self.addCleanup(shutil.rmtree, tmp)
         root = copy_repo(tmp)
-        roastery, drive, etc = tmp / 'roastery', tmp / 'drive', tmp / 'etc'
+        repo, drive, etc = tmp / 'restic-repo', tmp / 'drive', tmp / 'etc'
         etc.mkdir()
-        (etc / 'rclone.conf').write_text('[roastery]\ntype = alias\nremote = /\n\n'
-                                         f'[drive-crypt]\ntype = alias\nremote = {drive}\n')
+        (etc / 'rclone.conf').write_text(f'[drive-crypt]\ntype = alias\nremote = {drive}\n')
         # NODE: drive-sync.sh lives with restic now and finds its node from here.
         (root / '.env').write_text(f'NODE=cellar\nNODE_IP=192.168.1.12\nDATA_DIR={tmp / "data"}\n')
         node = root / 'nodes/cellar'
-        (node / '.env.local').write_text(f'BACKUP_REPOSITORY={roastery}\nDUMP_DIR={tmp / "dumps"}\n'
+        (node / '.env.local').write_text(f'BACKUP_REPOSITORY={repo}\nDUMP_DIR={tmp / "dumps"}\n'
                                          'DUMP_STORE_HOST=192.168.1.12\n')
         (app('restic', root) / 'secrets.env.local').write_text('RESTIC_PASSWORD=test\n')
         env = dict(os.environ, BACKUP_ETC=str(etc), BACKUP_LOCK=str(tmp / 'lock'), BACKUP_CACHE=str(tmp / 'cache'),
                    RESTIC_PASSWORD='test', PATH=f"{fake_bin(tmp / 'bin')}:{os.environ['PATH']}")
 
         def init():
-            subprocess.run(['restic', '-q', '-r', str(roastery), 'init'], env=env, check=True, capture_output=True)
+            subprocess.run(['restic', '-q', '-r', str(repo), 'init'], env=env, check=True, capture_output=True)
 
         def sync():
             return subprocess.run(['bash', str(app('restic', root) / 'drive-sync.sh')], env=env, capture_output=True, text=True)
@@ -852,22 +1078,22 @@ class Backup(unittest.TestCase):
         original = (drive / 'repo/config').read_bytes()
         files_before = sorted(p.relative_to(drive) for p in (drive / 'repo').rglob('*'))
 
-        shutil.rmtree(roastery)                    # wiped: the folder is back, empty
-        roastery.mkdir()
+        shutil.rmtree(repo)                    # wiped: the folder is back, empty
+        repo.mkdir()
         wiped = sync()
         self.assertNotEqual(wiped.returncode, 0)
         self.assertIn('no restic repository', wiped.stdout + wiped.stderr)
         self.assertEqual((drive / 'repo/config').read_bytes(), original)
 
-        shutil.rmtree(roastery)                    # rebuilt with a fresh `restic init`
+        shutil.rmtree(repo)                    # rebuilt with a fresh `restic init`
         init()
         other = sync()
         self.assertNotEqual(other.returncode, 0)
         self.assertIn('not the one on Drive', other.stdout + other.stderr)
         self.assertEqual(sorted(p.relative_to(drive) for p in (drive / 'repo').rglob('*')), files_before)
 
-        shutil.rmtree(roastery)                    # put back from Drive (RECOVERY.md part B)
-        shutil.copytree(drive / 'repo', roastery)
+        shutil.rmtree(repo)                    # put back from Drive (the recovery kit)
+        shutil.copytree(drive / 'repo', repo)
         back = sync()
         self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
 
@@ -1198,6 +1424,29 @@ class AppsNeedTheRelayBundle(unittest.TestCase):
                 bundle.parent.mkdir(parents=True)
                 bundle.write_text('certificates\n')
                 self.assertEqual(prepare().returncode, 0)
+
+    @unittest.skipUnless(Path('/etc/ssl/certs/ca-certificates.crt').is_file(), 'needs the host CA bundle')
+    def test_another_node_builds_the_bundle_from_a_copied_ca(self):
+        # Paperless on grinder: no relay there, only percolator's ca.crt copied over.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / 'bin'
+            fake.mkdir()
+            (fake / 'sudo').write_text('#!/bin/sh\nexec "$@"\n')
+            (fake / 'sudo').chmod(0o755)
+            env = dict(os.environ, PATH=f'{fake}{os.pathsep}{os.environ["PATH"]}')
+            pub = root / 'data/mail-relay/tls-public'
+            pub.mkdir(parents=True)
+            (pub / 'ca.crt').write_text('-----RELAY CA-----\n')
+            run = lambda: subprocess.run(['bash', str(app('paperless') / 'prepare.sh'), str(root / 'data')],
+                                         env=env, capture_output=True, text=True)
+            self.assertEqual(run().returncode, 0)
+            bundle = (pub / 'bundle.crt').read_text()
+            self.assertTrue(bundle.startswith(Path('/etc/ssl/certs/ca-certificates.crt').read_text()))
+            self.assertTrue(bundle.endswith('-----RELAY CA-----\n'))
+            (pub / 'ca.crt').write_text('-----NEW CA-----\n')   # a replaced relay CA is picked up
+            self.assertEqual(run().returncode, 0)
+            self.assertTrue((pub / 'bundle.crt').read_text().endswith('-----NEW CA-----\n'))
 
 
 class UpgradeGates(unittest.TestCase):

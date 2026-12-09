@@ -95,14 +95,14 @@ services:
       # disks: the Scrutiny hub
       PERCH_DISKS_URL: ${PERCH_DISKS_URL}
       PERCH_DISKS_EVERY: ${PERCH_DISKS_EVERY}
-      # whiskers: Home Assistant on mochaPot
+      # whiskers: Home Assistant on cellar
       # whiskers off until the ESP32 sensors arrive (owner, 2026-10-04): uncomment to turn it on
-      # PERCH_WHISKERS_URL: ws://${MOCHAPOT_LAN_IP}:8123/api/websocket
+      # PERCH_WHISKERS_URL: ws://${CELLAR_LAN_IP}:8123/api/websocket
       PERCH_WHISKERS_TOKEN: ${PERCH_WHISKERS_TOKEN}
       PERCH_WHISKERS_ENTITIES: ${PERCH_WHISKERS_ENTITIES}
       PERCH_WHISKERS_EVERY: ${PERCH_WHISKERS_EVERY}
       # binocs: far away
-      PERCH_BINOCS_SPEEDTEST_URL: http://${GRINDER_LAN_IP}:8765
+      PERCH_BINOCS_SPEEDTEST_URL: http://${SIEVE_LAN_IP}:8765   # on sieve since 2026-11-23
       PERCH_BINOCS_SPEEDTEST_TOKEN: ${PERCH_BINOCS_SPEEDTEST_TOKEN}
       PERCH_BINOCS_RELEASES_EVERY: ${PERCH_BINOCS_RELEASES_EVERY}
       PERCH_BINOCS_EVERY: ${PERCH_BINOCS_EVERY}

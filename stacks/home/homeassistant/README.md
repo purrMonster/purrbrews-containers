@@ -1,6 +1,7 @@
 # Home Assistant
 
-`https://homeassistant.${DOMAIN}`, or `http://192.168.1.13:8123` directly.
+`https://homeassistant.${DOMAIN}`, or `http://192.168.1.12:8123` directly.
+It runs on cellar (moved from mochaPot on 2026-11-22; docs/hardware.md says why).
 
 Host networking (discovery needs it), with its own Postgres for the recorder on
 `127.0.0.1:5432`. The onboarding wizard runs on the first visit; there's no
@@ -20,7 +21,7 @@ and I spent an evening on 400s learning so.
 http:
   use_x_forwarded_for: true
   trusted_proxies:
-    - 172.30.13.0/24    # PROXY_SUBNET: this node's Traefik
+    - 172.30.12.0/24    # PROXY_SUBNET: this node's (cellar's) Traefik
     - 192.168.1.10/32   # sieve: cloudflared (tunnel) in front of Traefik
 ```
 
@@ -75,6 +76,21 @@ without a session.
 - the onboarding page, then the dashboard, loads at `https://homeassistant.${DOMAIN}`
 - *Log in with Authelia* appears on the login page and works
 - Settings → System → Logs has no `untrusted proxy` errors
+
+## WiZ bulbs that ignore commands
+
+Newer WiZ firmware only accepts signed commands, which 2026.11.x can't send.
+[`wiz-signing/`](wiz-signing/README.md) is a stopgap: the fix from
+home-assistant/core#194638 as a custom integration, with an install script.
+Remove it once a release includes the fix.
+
+## Ecovacs setup fails at the login
+
+Ecovacs' login answers `1013` and then `0003 Parameter error` for every account
+on 2026.11.x (home-assistant/core#194725). [`ecovacs-login2/`](ecovacs-login2/README.md)
+is a stopgap: 2026.11.2's Ecovacs integration logging in the way the current
+app does (DeebotUniverse/client.py#1920), as a custom integration, with an
+install script. Remove it once a release includes the fix.
 
 ## Gotcha
 
