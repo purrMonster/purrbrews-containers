@@ -57,14 +57,22 @@ node, since 2026-11-22) in and nothing else. A test checks it on all three nodes
 
 ## What the first room needs
 
-sieve, in the **living room**:
+**cellar's room first** (proposed 2026-12-24; it was sieve's, the living room). A read-only check on 2026-12-23 found that
+sieve had logged 8 unclean restarts from 12 to 19 December, cause unknown. sieve is the home's DNS, and the second resolver
+on mochaPot wasn't answering, so nothing new goes on sieve until that is explained. cellar had 13.1 GB of memory available,
+and voice needs cellar in any case, because Home Assistant is there. (cellar's is "the third room" in
+[hardware.md](hardware.md); the repo doesn't say which one that is in the house.)
 
-- One **USB speakerphone** (speaker and mic in one, with echo cancellation), plugged into sieve. A separate USB speaker and
+- One **USB speakerphone** (speaker and mic in one, with echo cancellation), plugged into cellar. A separate USB speaker and
   USB mic also work, but then the satellite can hear its own voice (*Not covered yet*).
 - Within normal speaking distance, not behind the TV.
 - Internet for the first start only: Whisper and Piper download their models then.
 
-Nothing else is plugged in anywhere: Home Assistant (cellar) and luwak (grinder) are reached over the LAN.
+Nothing else is plugged in anywhere: luwak (grinder) is reached over the LAN.
+
+**What speech may use.** Whisper gets at most 2 of the i3's 4 CPU threads and 1.5 GB of memory, Piper 1 thread and 512 MB, the
+satellite 1 thread and 256 MB. Whisper and Piper also give way when another container needs the CPU. Each of the three
+containers has its limits in its compose file.
 
 ## Bringing up a room
 
@@ -108,14 +116,14 @@ On the node, in `/opt/purrbrews/nodes/<node>`, with the speaker and mic plugged 
 5. **luwak's sentences** ("brief me", "clean the kitchen"), once for the house, on cellar:
    [`stacks/home/homeassistant/luwak-voice/`](../stacks/home/homeassistant/luwak-voice/README.md).
 
-One room end to end first (sieve, the living room), the other two after.
+One room end to end first (cellar's), then percolator's, and sieve's once its restarts are explained.
 
 ## What was tried without the hardware (2026-12-24)
 
 In a sandbox: these Whisper and Piper images, Linux Voice Assistant 1.1.18 built from its source, Home Assistant 2026.11.2
 with made-up devices, a virtual mic and speaker, and Piper's voice doing the talking. From "okay nabu" to the spoken reply,
-lights, room cleaning, timers and "brief me" worked. With 4 fast cores and a clean signal, `base-int8` took about 0.9 s per
-command and `tiny-int8` about 0.45 s. The i3 will be slower, and a real room is noisier.
+lights, room cleaning, timers and "brief me" worked. With a clean signal, and within the limits
+above, `base-int8` took about 1.1 s per command on a server CPU. The i3 will be slower, and a real room is noisier.
 
 After a restart without internet, Whisper needed about 25 s before it answered: it tries to reach its download site first.
 
