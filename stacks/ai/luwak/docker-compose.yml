@@ -52,6 +52,9 @@ services:
       LUWAK_MAIL_USER: ${LUWAK_MAIL_USER}
       LUWAK_MAIL_PASSWORD: ${LUWAK_MAIL_PASSWORD}
       LUWAK_MAIL_SENDERS: ${LUWAK_MAIL_SENDERS}
+      # tabbyTally on this node, by container name: this node's firewall keeps containers off its own Traefik.
+      LUWAK_TALLY_URL: http://tabbytally:8790
+      LUWAK_TALLY_KEY: ${LUWAK_TALLY_KEY}
       # The private half. luwak hands none of these to Claude Code.
       LUWAK_VENICE_KEY: ${LUWAK_VENICE_KEY:-}
       LUWAK_VENICE_MODEL: ${LUWAK_VENICE_MODEL:-}
