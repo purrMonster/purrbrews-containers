@@ -1,0 +1,6 @@
+# Forgejo: accounts and pull requests in SQLite, the repositories (the vault) as files.
+sqlite  forgejo  forgejo/gitea/gitea.db
+path    forgejo
+exclude gitea.db*
+exclude indexers
+exclude queues

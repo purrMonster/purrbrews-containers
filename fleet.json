@@ -51,6 +51,7 @@
       "platform": "linux",
       "tier": "optional",
       "optional": [
+        "forgejo",
         "pourover"
       ],
       "prerequisites": [
@@ -59,6 +60,7 @@
         "Immich server (stacks/apps/immich) and immich-ml on the same version.",
         "OpenCloud pinned major acknowledged with OPENCLOUD_UPGRADE_READY after verified config/data backup and migration rehearsal.",
         "litellm: the cloud model and its API key chosen (stacks/ai/litellm/README.md).",
+        "forgejo: the old VM's data restored first (stacks/apps/forgejo/README.md).",
         "pourOver: its LLM service account and both Vikunja tokens exist (stacks/automation/pourover/README.md)."
       ]
     }

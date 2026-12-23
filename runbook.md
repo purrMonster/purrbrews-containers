@@ -143,6 +143,33 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-23 — Forgejo for the meowmery vault, on grinder
+
+**What.** A new optional app, `stacks/apps/forgejo`, at `git.${DOMAIN}`: the private Git server from the old
+meowmery VM, with the owner's notes. LAN and tailnet only. Also its Gatus check, its Homepage tile and its backup.
+
+**Why.** The owner wants meowmery running again, and luwak needs the vault. The old VM is gone; its export of
+2026-12-17 has Forgejo's data.
+
+**Choices.**
+- grinder, next to Open WebUI and (soon) luwak. Capped at 512 MB, because grinder's plan is already 11 to 14 GB of 16.
+- The same version the old VM ran (16.0.6), so the restore isn't also an upgrade.
+- No Authelia: Git clients can't follow a login page. So `git` is in the tunnel's not-public list, and a test keeps it there.
+- Optional in `fleet.json`: starting it before the restore would create an empty server in its place.
+
+**Evidence.** The export's database passes SQLite's integrity check, and `git fsck` is clean on the vault and
+meowmery-stack repos. Fleet tests: 114 passed, 12 skipped, 1 failed (`test_repo_node_folders_hosts_as_root`, which
+fails the same way without this change in the sandbox they ran in).
+
+**Not checked.** The image hasn't been started with this compose file: its registry wasn't reachable from the sandbox. The
+restore steps haven't been run. Memory use is a guess.
+
+**Undo.** `./compose.sh forgejo down`, then revert. The export on the Mac stays as it is.
+
+**Where we stopped / next step.** The owner merges, then follows "Restore from the old VM" in the stack's README. Next:
+meowmery's dashboard and capture, which need a published image. Its jobs that send notes to Claude stay off until the
+owner asks for them.
+
 ## 2026-11-29 — Ecovacs: a stopgap login fix in the repo, instead of waiting
 
 The owner changed the 2026-11-27 call ("wait") and asked for a fix. Upstream
