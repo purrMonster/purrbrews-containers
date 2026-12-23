@@ -22,11 +22,12 @@ services:
       TZ: ${TZ}
     volumes:
       - ${DATA_DIR:?}/openwebui:/app/backend/data
-    # The way in when Traefik or Authelia is down; the first account made
-    # becomes the admin. Never combine this port with trusted-header SSO:
-    # anyone on the LAN could send the header.
+    # The way in when Traefik or Authelia is down, from this node only: `ssh -L
+    # 8081:127.0.0.1:8081 barista@<grinder>`, then http://localhost:8081. It was open to the LAN
+    # until luwak's private answers: a second factor on chat.${DOMAIN} is no use beside a door
+    # without one. Never combine this port with trusted-header SSO.
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     restart: unless-stopped
     labels:
       - "traefik.enable=true"

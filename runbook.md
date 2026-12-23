@@ -143,6 +143,29 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-23 — A second factor for the chat page, ready but off
+
+**What.** `chat.${DOMAIN}` gets its own level in Authelia, `CHAT_AUTH_POLICY` on percolator, `one_factor` until someone changes
+it. Open WebUI's port 8081 now listens on grinder itself only, not on the LAN.
+
+**Why.** luwak's private answers wait for two-factor (owner). `AUTH_POLICY=two_factor` turns it on everywhere at once and locks out
+whoever hasn't enrolled. With a level for one page, a mistake costs the chat and nothing else. Port 8081 skipped Authelia.
+
+**Found.** With every rule on `one_factor`, Authelia offers no way to enrol, so "enrol everyone, then switch" couldn't work.
+
+**Evidence.** Authelia 4.39.28 (the pinned image) in a sandbox, with this template rendered and four made-up users in a file
+instead of LLDAP. At `one_factor` nothing changed. At `two_factor` a password alone still opened every page but the chat; the
+chat opened with a code; bots and strangers stayed out. The enrolment page appeared, sent its mail code and showed the QR step.
+Enrolling and removing a phone from the command line worked, and so did the way back.
+Fleet tests: 115 passed, 12 skipped, 1 failed (`test_repo_node_folders_hosts_as_root`, which fails on `main` there too).
+
+**Not checked.** LLDAP, the real mail, Traefik in front, and Open WebUI behind it.
+
+**Undo.** `CHAT_AUTH_POLICY=one_factor`, render, recreate Authelia. For the port, revert the compose file and its `firewall` file.
+
+**Where we stopped / next step.** The owner follows stacks/identity/authelia/README.md → Two-factor, step 1. On grinder, Open WebUI
+needs `./compose.sh openwebui up -d` for the port; the old LAN rule can then go (`sudo ufw status numbered`).
+
 ## 2026-12-23 — luwak on grinder, public half
 
 **What.** A new optional app, `stacks/ai/luwak`: a personal assistant inside Open WebUI that answers from the public

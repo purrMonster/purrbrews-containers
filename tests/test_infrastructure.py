@@ -1230,6 +1230,23 @@ class FileAndDAVReplacement(unittest.TestCase):
             {'role_name': 'admin', 'claim_value': '${LLDAP_ADMIN_GROUP}'},
             {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'}])
 
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_the_chat_page_has_its_own_level_and_no_side_door(self):
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        chat = [i for i, r in enumerate(rules) if r.get('domain') == 'chat.${DOMAIN}']
+        everything = next(i for i, r in enumerate(rules) if r.get('domain') == '*.${DOMAIN}')
+        bots = next(i for i, r in enumerate(rules) if r['policy'] == 'deny')
+        self.assertEqual(len(chat), 1)
+        self.assertTrue(bots < chat[0] < everything, 'the first match wins')
+        self.assertEqual(rules[chat[0]]['policy'], '${CHAT_AUTH_POLICY}')
+        self.assertEqual(rules[chat[0]]['subject'], rules[everything]['subject'])
+        settings = (NODE_DIRS / 'percolator/local.env.example').read_text()
+        self.assertRegex(settings, r'(?m)^CHAT_AUTH_POLICY=one_factor$')
+        # A second factor on the page is no use if the LAN can open the app's own port.
+        ports = yaml.safe_load((app('openwebui') / 'docker-compose.yml').read_text())['services']['openwebui']['ports']
+        self.assertEqual(ports, ['127.0.0.1:8081:8080'])
+
     def test_raw_http_health_checks_speak_http_1_1(self):
         # Chrome's DevTools server rejects HTTP/1.0, so a raw 1.0 probe marks a
         # working browser unhealthy and blocks everything that depends on it.
