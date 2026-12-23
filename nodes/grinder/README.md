@@ -101,7 +101,7 @@ n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
 | `/srv/data/forgejo` | the meowmery vault, accounts, pull requests | **yes** (database as a dump) |
 | `/srv/data/meowmery` | the capture queue, kept originals, speech models | **yes**, without the models (queue as a dump) |
 | `/srv/data/postgres-vector` | embeddings | no; derived, can be rebuilt |
-| `/srv/data/luwak` | copies of public repos, their search index | no; made again |
+| `/srv/data/luwak` | copies of the public repos (and of the vault, with private notes on), their search index | no; made again |
 | `/srv/data/openwebui` | chats, settings | yes |
 | `/srv/data/mail-relay/tls-public` | the copied relay CA and the bundle built from it | no; copy again |
 | `/srv/data/traefik/acme` | certificates | no |
