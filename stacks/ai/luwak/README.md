@@ -22,9 +22,8 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
    plan, so luwak answers one Open WebUI account only.
 3. **Your Open WebUI email**, exactly as that account has it.
 
-4. **Later, for the house and the briefing** (from image 0.2.0). Leave these blank until you have them; a blank one is
-   simply off. A blank answer counts as answered: to fill one in later, delete its line from `secrets.env.local` in this
-   folder, then run `./setup-secrets.sh` and `./compose.sh luwak up -d --wait`. What to make in each service: [luwak's list](https://github.com/purrMonster/luwak/blob/main/docs/INTEGRATIONS.md).
+4. **For the house and the briefing** (from image 0.2.0). Press Enter for each one you don't have yet; that part is then off.
+   What to make in each service: [luwak's list](https://github.com/purrMonster/luwak/blob/main/docs/INTEGRATIONS.md).
 
    | Question | From |
    |---|---|
@@ -41,6 +40,16 @@ As `barista` in `/opt/purrbrews/nodes/grinder`, on a reviewed commit:
 ```bash
 ./setup-secrets.sh                 # asks luwak's questions; Enter skips the optional ones
 sudo ./firewall.sh                 # the two rules for port 8791
+./compose.sh luwak up -d --wait
+```
+
+### Add a login later
+
+Setup doesn't ask again for what you skipped. As `barista` in `/opt/purrbrews/nodes/grinder`, the first line makes it ask for all of luwak's empty ones:
+
+```bash
+sed -i -E "/^LUWAK_[A-Z_]+=('')?$/d" /opt/purrbrews/stacks/ai/luwak/secrets.env.local
+./setup-secrets.sh
 ./compose.sh luwak up -d --wait
 ```
 
@@ -72,14 +81,8 @@ the private-notes changes. In this order:
    curl -s 'https://api.venice.ai/api/v1/models?type=text' | jq -r '.data[] | select(.model_spec.privacy == "private") | .id'
    ```
 
-5. **Fill them in**, as `barista` in `/opt/purrbrews/nodes/grinder`. The first line removes the blank answers so setup asks again:
-
-   ```bash
-   sed -i -E "/^LUWAK_(VENICE_KEY|VENICE_MODEL|VAULT_TOKEN)=('')?$/d" /opt/purrbrews/stacks/ai/luwak/secrets.env.local
-   ./setup-secrets.sh
-   ./compose.sh luwak up -d --wait
-   sudo docker logs luwak --tail 20       # "indexed vault: … passages"
-   ```
+5. **Fill them in** with the commands under Add a login later. Then `sudo docker logs luwak --tail 20` shows
+   "indexed vault: … passages".
 
 - [ ] `luwak-private` is in the model list. A question about a note gets an answer that names it.
 - [ ] The same question to `luwak-public` doesn't.
