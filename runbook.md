@@ -143,6 +143,32 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-23 — meowmery on grinder
+
+**What.** A new optional app, `stacks/apps/meowmery`, at `meowmery.${DOMAIN}`: voice memos, files and text become notes in
+the vault on Forgejo. LAN and tailnet only. Its code is now its own repo, `purrMonster/meowmery`, and this pins its first
+image, 0.1.0. Also its Gatus check, Homepage tile and backup.
+
+**Why.** The owner wants meowmery running again (2026-12-23), on grinder next to the vault.
+
+**Choices.**
+- The page is behind Authelia and then lets in one login only, because it shows note titles. `/api/v1` has no Authelia, since
+  phones and scripts can't follow a login page; it takes meowmery's own tokens.
+- Traefik sends a key with the login header. Without it, any container on the `proxy` network could pretend to be the owner.
+- Up to 3 GB while it turns speech into text, 1.5 of 2 cores. A look at grinder on 2026-12-23 found about 10.5 GB free.
+- The linker, which sends notes to Claude, is off.
+
+**Evidence.** The stack ran in a sandbox behind the same Traefik image, with a made-up vault and a stand-in for Authelia: the
+page opened through the login, a token opened the API, and forged login headers got 401 through the API route and from another
+container. Fleet tests: 114 passed, 12 skipped, 1 failed (the same one that fails on `main` there).
+
+**Not checked.** The published image itself (that run used a local build of the same code), real speech, the real Authelia,
+and a push to the real Forgejo.
+
+**Undo.** `./compose.sh meowmery down`, then revert. Notes already made stay in the vault.
+
+**Where we stopped / next step.** Forgejo first, with the vault restored. Then "Before the first up" in the stack's README.
+
 ## 2026-12-23 — Forgejo for the meowmery vault, on grinder
 
 **What.** A new optional app, `stacks/apps/forgejo`, at `git.${DOMAIN}`: the private Git server from the old

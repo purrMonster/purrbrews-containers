@@ -52,6 +52,7 @@
       "tier": "optional",
       "optional": [
         "forgejo",
+        "meowmery",
         "pourover"
       ],
       "prerequisites": [
@@ -61,6 +62,7 @@
         "OpenCloud pinned major acknowledged with OPENCLOUD_UPGRADE_READY after verified config/data backup and migration rehearsal.",
         "litellm: the cloud model and its API key chosen (stacks/ai/litellm/README.md).",
         "forgejo: the old VM's data restored first (stacks/apps/forgejo/README.md).",
+        "meowmery: after forgejo, with a token from it (stacks/apps/meowmery/README.md).",
         "pourOver: its LLM service account and both Vikunja tokens exist (stacks/automation/pourover/README.md)."
       ]
     }

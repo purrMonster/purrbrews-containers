@@ -29,6 +29,7 @@ mail through its relay.
 | [OpenCloud](../../stacks/apps/opencloud/) | `opencloud.${DOMAIN}` (no direct port) | Files, through Authelia OIDC |
 | [Paperless-ngx](../../stacks/apps/paperless/) | `paperless.${DOMAIN}` (no direct port) | Scanned documents; Authelia OIDC and a local admin |
 | [Forgejo](../../stacks/apps/forgejo/) | `git.${DOMAIN}` (no direct port, never public; optional app) | The meowmery vault: private notes in Git |
+| [meowmery](../../stacks/apps/meowmery/) | `meowmery.${DOMAIN}` (no direct port, never public; optional app) | Voice memos, files and text into that vault |
 | Open WebUI | `chat.${DOMAIN}`, or `:8081` | Chat with the cloud model through LiteLLM |
 | [pourOver](../../stacks/automation/pourover/README.md) | none; `:8790` for Gatus only (optional app) | Text in meowGram, a well-filed task in Vikunja |
 | Traefik | — | HTTPS for all of the above, behind Authelia |
@@ -97,6 +98,7 @@ n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
 | `/srv/data/opencloud/data`, `opencloud/config` | all file/identity metadata, content, generated config and keys | **yes**, together; restore test required |
 | `/srv/data/paperless/{data,media,export}`, `paperless/postgres` | documents, database | **yes** (database as a dump) |
 | `/srv/data/forgejo` | the meowmery vault, accounts, pull requests | **yes** (database as a dump) |
+| `/srv/data/meowmery` | the capture queue, kept originals, speech models | **yes**, without the models (queue as a dump) |
 | `/srv/data/postgres-vector` | embeddings | no; derived, can be rebuilt |
 | `/srv/data/openwebui` | chats, settings | yes |
 | `/srv/data/mail-relay/tls-public` | the copied relay CA and the bundle built from it | no; copy again |

@@ -45,7 +45,7 @@ but have settings or templates (`restic` on every node, `kiosk` on mochaPot).
 | `network` | unbound, pihole, pihole-secondary, cloudflared, netalertx, crowdsec, and the three Traefiks: `traefik-edge` (sieve), `traefik-ingress` (percolator), `traefik` (every other node) |
 | `identity` | lldap, authelia |
 | `mail` | mail-relay |
-| `apps` | vaultwarden, opencloud, radicale, immich, paperless, mealie, vikunja, meowgram, actualbudget, freshrss, homepage, purrcafe, karakeep, fittrackee, traccar, forgejo |
+| `apps` | vaultwarden, opencloud, radicale, immich, paperless, mealie, vikunja, meowgram, actualbudget, freshrss, homepage, purrcafe, karakeep, fittrackee, traccar, forgejo, meowmery |
 | `home` | homeassistant, musicassistant, esphome, kiosk |
 | `automation` | n8n, postgres-vector, embedding-worker, pourover |
 | `ai` | litellm (the door to a cloud model), openwebui, immich-ml |
