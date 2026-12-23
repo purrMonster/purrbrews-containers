@@ -1,0 +1,3 @@
+# <path under DATA_DIR> <uid>:<gid> [mode]. PUID:PGID is the ops user, and the containers run as it.
+# 750: it holds a checkout of the vault.
+meowmery PUID:PGID 750

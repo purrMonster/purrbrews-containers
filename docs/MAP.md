@@ -68,6 +68,7 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | Household dashboard | purrCafe (own repo) | percolator |
 | Links, read-later | Karakeep | mochaPot (optional) |
 | Private notes (the meowmery vault) and their history | Forgejo | grinder (optional) |
+| Capture into those notes: voice, files, text | meowmery | grinder (optional) |
 | Automations and their vectors | n8n, pgvector | grinder |
 | Home automation | Home Assistant | cellar |
 | Backups | restic repository, database dumps | cellar, with copies on Google Drive and two offline disks (planned) |

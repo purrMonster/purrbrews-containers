@@ -25,6 +25,10 @@
         href: https://git.{{HOMEPAGE_VAR_DOMAIN}}
         icon: forgejo.svg
         description: Notes vault (Git)
+    - meowmery:
+        href: https://meowmery.{{HOMEPAGE_VAR_DOMAIN}}
+        icon: mdi-cat
+        description: Voice memos and files into notes
     - Vaultwarden:
         href: https://vault.{{HOMEPAGE_VAR_DOMAIN}}
         icon: vaultwarden.svg

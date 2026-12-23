@@ -1342,7 +1342,7 @@ class Tunnel(unittest.TestCase):
 
     TEMPLATE = app('cloudflared') / 'config' / 'config.yml.template'
     # Not admin-only in Authelia, but kept off the internet anyway (reasons in the template).
-    NOT_PUBLIC = {'lldap', 'n8n', 'esphome', 'speedtest', 'git'}
+    NOT_PUBLIC = {'lldap', 'n8n', 'esphome', 'speedtest', 'git', 'meowmery'}
 
     def routed_hosts(self):
         names = set()

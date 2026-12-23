@@ -1,0 +1,10 @@
+# meowmery: the queue in SQLite, the kept originals (audio, PDFs, photos) and the API clients (hashes only).
+# Left out: the speech models and both vault checkouts, which come back from the internet and Forgejo.
+# `optional`: the database only exists once the worker has started.
+sqlite  meowmery  meowmery/ingest/queue.db  optional
+path    meowmery
+exclude queue.db*
+exclude usage.db*
+exclude meowmery/models
+exclude meowmery/ingest/vault
+exclude meowmery/sunbeam/vault

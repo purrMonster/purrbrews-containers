@@ -554,6 +554,11 @@ endpoints:
     enabled: ${GATUS_WATCH_GRINDER}
   - <<: *behind-sso
     group: "apps: grinder"
+    name: meowmery
+    url: "https://meowmery.${DOMAIN}/"
+    enabled: ${GATUS_WATCH_GRINDER}
+  - <<: *behind-sso
+    group: "apps: grinder"
     name: open webui
     url: "https://chat.${DOMAIN}/"
     enabled: ${GATUS_WATCH_GRINDER}

@@ -1,0 +1,96 @@
+# meowmery: voice memos, files and notes from any device become notes in the owner's Obsidian vault,
+# which lives in Forgejo on this node (stacks/apps/forgejo). Speech becomes text here, not in a cloud.
+# Source and docs: https://github.com/purrMonster/meowmery
+#
+# Three containers from one image: the worker (one file at a time), the page with its API, and a
+# collector that refreshes the page's facts once a minute.
+#
+# LAN and tailnet only, like Forgejo: the page shows note titles. Two ways in:
+#   the page   Authelia, then only the owner's login (MEOWMERY_OWNER); other household logins get 401
+#   /api/v1    no Authelia (phones and scripts can't follow a login page): meowmery's own tokens
+# X-Proxy-Key tells meowmery that a login header came through Traefik. Without it any container on
+# this network could send Remote-User. The API route removes both headers, so there only a token counts.
+#
+# Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
+x-app: &app
+  image: ghcr.io/purrmonster/meowmery:0.1.0@sha256:5eeea92887ae83c82668b898f1f510e931c34abe88ffb8d45329925ef58f3776
+  restart: unless-stopped
+  user: ${PUID:?}:${PGID:?}
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  volumes:
+    - ${DATA_DIR:?}/meowmery:/data
+
+services:
+  meowmery:
+    <<: *app
+    container_name: meowmery
+    mem_limit: 512m
+    environment:
+      TZ: ${TZ}
+      TMPDIR: /data/ingest   # uploads wait on disk, not in memory
+      VAULT_REMOTE: http://forgejo:3000/${MEOWMERY_VAULT_REPO}.git
+      OWNER_LOGIN: ${MEOWMERY_OWNER}
+      OWNER_HEADER: Remote-User
+      OWNER_PROXY_KEY: ${MEOWMERY_PROXY_KEY}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 20s
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.meowmery.rule=Host(`meowmery.${DOMAIN}`)
+      - traefik.http.routers.meowmery.entrypoints=websecure
+      - traefik.http.routers.meowmery.tls.certresolver=cloudflare
+      - traefik.http.routers.meowmery.middlewares=authelia-forwardauth@file,meowmery-key
+      - traefik.http.routers.meowmery.service=meowmery
+      - traefik.http.middlewares.meowmery-key.headers.customrequestheaders.X-Proxy-Key=${MEOWMERY_PROXY_KEY}
+      - traefik.http.routers.meowmery-api.rule=Host(`meowmery.${DOMAIN}`) && PathPrefix(`/api/v1/`)
+      - traefik.http.routers.meowmery-api.entrypoints=websecure
+      - traefik.http.routers.meowmery-api.tls.certresolver=cloudflare
+      - traefik.http.routers.meowmery-api.middlewares=meowmery-nologin
+      - traefik.http.routers.meowmery-api.service=meowmery
+      - traefik.http.middlewares.meowmery-nologin.headers.customrequestheaders.Remote-User=
+      - traefik.http.middlewares.meowmery-nologin.headers.customrequestheaders.X-Proxy-Key=
+      - traefik.http.services.meowmery.loadbalancer.server.port=8095
+
+  worker:
+    <<: *app
+    container_name: meowmery-worker
+    command: ["nice", "-n", "10", "python", "-m", "sunbeam.worker"]
+    mem_limit: 3g   # the larger speech model needs most of it, and only while it runs
+    cpus: 1.5       # of 2: Immich and the rest of the node keep going
+    stop_grace_period: 20s
+    environment:
+      TZ: ${TZ}
+      VAULT_REMOTE: http://forgejo:3000/${MEOWMERY_VAULT_REPO}.git
+      VAULT_TOKEN: ${MEOWMERY_VAULT_TOKEN}
+      NTFY_URL: ${MEOWMERY_NTFY_URL}
+      INGEST_LOG_FILE: /data/ingest/worker.log
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sqlite3; sqlite3.connect('/data/ingest/queue.db').execute('select count(*) from jobs'); assert os.path.isdir('/data/ingest/vault/.git')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  collector:
+    <<: *app
+    container_name: meowmery-collector
+    command: ["python", "-m", "sunbeam.collect", "--every", "60"]
+    mem_limit: 256m
+    environment:
+      TZ: ${TZ}
+      VAULT_REMOTE: http://forgejo:3000/${MEOWMERY_VAULT_REPO}.git
+      VAULT_TOKEN: ${MEOWMERY_VAULT_TOKEN}
+
+networks:
+  default:
+    name: proxy
+    external: true
