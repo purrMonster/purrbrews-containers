@@ -8,9 +8,9 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 | | |
 |---|---|
 | Image | `ghcr.io/purrmonster/luwak`, pinned by tag and digest, published by luwak's release workflow |
-| Port | `:8791` → 8000, for Gatus on sieve only (`./firewall`) |
+| Port | `:8791` → 8000, for Gatus on sieve and the spoken briefing from Home Assistant on cellar (`./firewall`) |
 | Reads | The public purrMonster repos in `config/sources.yaml`, again every night at 03:30 |
-| Talks to | GitHub, Claude (the owner's own plan, 100 questions a day at most), the embedding worker; with private notes on, Forgejo and Venice |
+| Talks to | GitHub, Claude (the owner's own plan, 100 questions a day at most), the embedding worker; when set up, Home Assistant, Vikunja, ntfy and your mailbox; with private notes on, Forgejo and Venice |
 | Data | `/srv/data/luwak`: copies of the repos and the search index. No backup; it makes them again |
 
 **Private notes are off** until you do the steps under Private notes below.
@@ -22,13 +22,23 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
    plan, so luwak answers one Open WebUI account only.
 3. **Your Open WebUI email**, exactly as that account has it.
 
+4. **Later, for the house and the briefing** (from image 0.2.0). Leave these blank until you have them; a blank one is
+   simply off. What to make in each service: [luwak's list](https://github.com/purrMonster/luwak/blob/main/docs/INTEGRATIONS.md).
+
+   | Question | From |
+   |---|---|
+   | `LUWAK_HASS_TOKEN` | a non-admin Home Assistant user made for luwak (section 1) |
+   | `LUWAK_VIKUNJA_TOKEN` | a Vikunja token that can only read tasks (section 2) |
+   | `LUWAK_NTFY_TOKEN` | luwak's write-only ntfy user (section 3) |
+   | `LUWAK_MAIL_*` | your IMAP server, user name, an app password, and the senders that matter (section 10) |
+
 ## Bring-up
 
 As `barista` in `/opt/purrbrews/nodes/grinder`, on a reviewed commit:
 
 ```bash
-./setup-secrets.sh                 # asks luwak's two questions
-sudo ./firewall.sh                 # the Gatus rule
+./setup-secrets.sh                 # asks luwak's questions; Enter skips the optional ones
+sudo ./firewall.sh                 # the two rules for port 8791
 ./compose.sh luwak up -d --wait
 ```
 

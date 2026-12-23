@@ -11,7 +11,8 @@
 # They stay blank until chat.${DOMAIN} asks for a second factor (owner; ./README.md).
 #
 # Ways in: Open WebUI over the proxy network, with LUWAK_API_KEY and the owner's address in a
-# header. The published port is for Gatus on sieve (`./firewall`) and a curl on this node.
+# header. The published port is for Gatus on sieve, Home Assistant on cellar (`./firewall`) and a
+# curl on this node.
 services:
   luwak:
     image: ghcr.io/purrmonster/luwak:0.1.0@sha256:cdf4715b9a83fd3ebe965932401ea6e193aca559e36c9cb066c899075ec5643a
@@ -42,6 +43,20 @@ services:
       LUWAK_VENICE_MODEL: ${LUWAK_VENICE_MODEL:-}
       LUWAK_VENICE_DAILY: ${LUWAK_VENICE_DAILY:-100}
       VAULT_TOKEN: ${LUWAK_VAULT_TOKEN:-}
+      # Each part below stays off while its token or password is blank. Image 0.1.0 ignores them all;
+      # they work from 0.2.0.
+      LUWAK_HASS_URL: https://homeassistant.${DOMAIN}
+      LUWAK_HASS_TOKEN: ${LUWAK_HASS_TOKEN}
+      LUWAK_VIKUNJA_URL: https://vikunja.${DOMAIN}
+      LUWAK_VIKUNJA_TOKEN: ${LUWAK_VIKUNJA_TOKEN}
+      LUWAK_NTFY_URL: https://ntfy.${DOMAIN}
+      LUWAK_NTFY_TOKEN: ${LUWAK_NTFY_TOKEN}
+      # Opens the spoken briefing (counts only) and nothing else, for Home Assistant on cellar.
+      LUWAK_SPEAK_KEY: ${LUWAK_SPEAK_KEY}
+      LUWAK_MAIL_HOST: ${LUWAK_MAIL_HOST}
+      LUWAK_MAIL_USER: ${LUWAK_MAIL_USER}
+      LUWAK_MAIL_PASSWORD: ${LUWAK_MAIL_PASSWORD}
+      LUWAK_MAIL_SENDERS: ${LUWAK_MAIL_SENDERS}
     volumes:
       - ${DATA_DIR:?}/luwak:/data
       - ./config/sources.yaml:/config/sources.yaml:ro
