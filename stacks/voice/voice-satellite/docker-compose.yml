@@ -29,6 +29,9 @@ services:
     group_add: [audio]
     # Upstream's: a higher scheduling priority for the audio thread.
     cap_add: [SYS_NICE]
+    # It listens all day, so it gets a ceiling too. No low priority: that would break up the sound.
+    cpus: 1
+    mem_limit: 256m
     environment:
       TZ: ${TZ}
       # The name HA shows; the room, if the node's .env.local says which.
