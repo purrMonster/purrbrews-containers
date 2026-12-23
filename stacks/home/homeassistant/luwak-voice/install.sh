@@ -41,7 +41,7 @@ DATA_DIR="$(env_value DATA_DIR)"; DATA_DIR="${DATA_DIR:-/srv/data}"
 CONFIG="$DATA_DIR/homeassistant"
 CONTAINER=homeassistant
 FILES=(packages/luwak.yaml custom_sentences/en/luwak.yaml)
-SECRET=luwak_speak_authorization
+ENTRY=luwak_speak_authorization
 
 root() { "${SUDO[@]}" "$@"; }
 root test -f "$CONFIG/configuration.yaml" || die "$CONFIG/configuration.yaml isn't there; has Home Assistant started once?"
@@ -87,8 +87,8 @@ if [[ "$ACTION" == remove ]]; then
   note "The packages line and the key stay; without the files nothing uses them."
 else
   # ── The key ──
-  if root grep -qE "^$SECRET:" "$CONFIG/secrets.yaml" 2>/dev/null; then
-    note "secrets.yaml already has $SECRET."
+  if root grep -qE "^$ENTRY:" "$CONFIG/secrets.yaml" 2>/dev/null; then
+    note "secrets.yaml already has $ENTRY."
   else
     log "luwak's speaking key"
     note "On grinder: grep LUWAK_SPEAK_KEY /opt/purrbrews/stacks/ai/luwak/secrets.env.local"
@@ -97,7 +97,7 @@ else
     [[ "$key" =~ ^[A-Za-z0-9_-]{24,}$ ]] || die "that isn't the key: it has at least 24 letters and digits, and nothing else."
     root test -f "$CONFIG/secrets.yaml" || root install -m 600 /dev/null "$CONFIG/secrets.yaml"
     # Through stdin, so the key never shows up in the process list. The blank line covers a file without a final newline.
-    printf '\n%s: "Bearer %s"\n' "$SECRET" "$key" | root tee -a "$CONFIG/secrets.yaml" >/dev/null
+    printf '\n%s: "Bearer %s"\n' "$ENTRY" "$key" | root tee -a "$CONFIG/secrets.yaml" >/dev/null
     unset key
   fi
 
