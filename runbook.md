@@ -143,6 +143,32 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-24 — Voice: luwak's sentences, and a first run without the hardware
+
+**What.** `stacks/home/homeassistant/luwak-voice/`: two Home Assistant files and an install script, for "brief me" (luwak's
+spoken briefing) and "clean the kitchen" (through `script.tingu_clean_room`). The satellite's compose file now sets
+`PULSE_COOKIE`; without it the image only starts when the ops user is uid 1000. `docs/voice.md` says what the first room needs.
+
+**Why.** Voice is part of luwak v0 (hard stop 2026-12-31), and nothing in `stacks/voice/` had ever run.
+
+**Choices.**
+- Home Assistant's own local agent does the house commands. luwak is asked for the briefing only, with a key that opens nothing else.
+- Tingu's rooms get their own sentences, because Tingu rejects Home Assistant's room-clean command.
+- No hint words for Whisper: with them it heard "Turn off the bedroom light" in silence.
+
+**Evidence.** In a sandbox, with a virtual mic and speaker: wake word, Whisper, Home Assistant 2026.11.2, Piper and the reply all
+worked (`docs/voice.md`, "What was tried"). The typed sentences also worked on 2026.12.2. The install script was run against
+this repo's Home Assistant stack: install, a second run, `--remove`, a wrong key and a broken file, which it undid. `host-setup.sh`
+ran on Ubuntu 26.04 with systemd.
+
+**Not checked.** The real speaker, mic, room and i3; Debian 13; the published satellite image (its registry was blocked, so it
+was built from source); the models' own download site (the same models came from GitHub); the real Tingu script and bulbs.
+
+**Undo.** `luwak-voice/install.sh --remove` on cellar, then revert.
+
+**Where we stopped / next step.** "What the first room needs" in `docs/voice.md`, then "Bringing up a room" on sieve (owner).
+sieve's firewall still has to let cellar in (Backlog, the open line about the voice rules).
+
 ## 2026-12-23 — meowmery on grinder
 
 **What.** A new optional app, `stacks/apps/meowmery`, at `meowmery.${DOMAIN}`: voice memos, files and text become notes in
