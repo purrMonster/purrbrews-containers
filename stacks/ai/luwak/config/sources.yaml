@@ -1,4 +1,4 @@
-# What luwak reads. Every source here is a public repo, so Claude may answer from it.
+# What luwak reads. The public repos may be answered by Claude; the vault only by a Venice private model.
 # Never add a private source to this list with `tier: public`; luwak refuses one that needs a token.
 sources:
   - {name: purrbrews-containers, tier: public, url: "https://github.com/purrMonster/purrbrews-containers", exclude: ["deprecated/*"]}
@@ -8,3 +8,8 @@ sources:
   - {name: purrCafe, tier: public, url: "https://github.com/purrMonster/purrCafe"}
   - {name: persianPerch, tier: public, url: "https://github.com/purrMonster/persianPerch"}
   - {name: tabbyTally, tier: public, url: "https://github.com/purrMonster/tabbyTally"}
+
+  # The owner's notes, from Forgejo on this node, with a token that can only read. Not touched, and nothing of it kept,
+  # while the Venice settings are blank. from-repo/ repeats the public repos. journal/ is the owner's diary: left out until
+  # they want it searched. Notes marked `private: true` or `local_only: true` are never read.
+  - {name: vault, tier: private, url: "http://forgejo:3000/roastmaster/vault.git", token_env: VAULT_TOKEN, exclude: ["from-repo/*", "*/from-repo/*", "journal/*"]}

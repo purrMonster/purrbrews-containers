@@ -1,0 +1,61 @@
+# What Home Assistant does when it hears one of luwak's sentences (../custom_sentences/en/luwak.yaml).
+# Installed as /config/packages/luwak.yaml by ../install.sh; change it in the repo, not there.
+
+rest_command:
+  luwak_briefing:
+    # luwak on grinder, straight over the LAN: no DNS, no Traefik, no internet needed.
+    url: http://192.168.1.14:8791/v1/briefing/spoken
+    headers:
+      # "Bearer <LUWAK_SPEAK_KEY>", in /config/secrets.yaml. That key opens the spoken briefing and nothing else.
+      Authorization: !secret luwak_speak_authorization
+    # luwak asks Vikunja, the mailbox and Home Assistant first, and waits when one of them is slow.
+    timeout: 25
+
+intent_script:
+  LuwakBriefing:
+    description: Reads out luwak's briefing. Counts only, because a room may have guests in it.
+    action:
+      - variables:
+          said: {}
+      - action: rest_command.luwak_briefing
+        response_variable: answer
+        continue_on_error: true
+      - if: "{{ answer is defined and answer.status == 200 and answer.content is mapping }}"
+        then:
+          - variables:
+              said: "{{ answer.content }}"
+      - stop: Done
+        response_variable: said
+    speech:
+      text: >-
+        {{ (action_response | default({})).speech
+           | default("I couldn't get the briefing from luwak.", true) }}
+
+  # Home Assistant's own "clean the kitchen" sends a command that Tingu rejects; the script works.
+  LuwakCleanRoom:
+    description: Sends Tingu to one room through script.tingu_clean_room.
+    action:
+      - variables:
+          # Read before the start: afterwards the script is running either way.
+          before:
+            script: "{{ states('script.tingu_clean_room') }}"
+      # Only when it is idle. Starting it while it runs would hold the answer back until it ends.
+      - if: "{{ before.script == 'off' }}"
+        then:
+          - action: script.turn_on
+            target:
+              entity_id: script.tingu_clean_room
+            data:
+              variables:
+                area: "{{ tingu_room }}"
+      - stop: Done
+        response_variable: before
+    speech:
+      text: >-
+        {% if action_response.script == 'off' -%}
+          I told Tingu to clean the {{ tingu_room | replace('_', ' ') | replace('pc', 'PC') }}.
+        {%- elif action_response.script == 'on' -%}
+          Tingu is still busy with the last room. Ask me again later.
+        {%- else -%}
+          I can't find the script that sends Tingu to a room.
+        {%- endif %}

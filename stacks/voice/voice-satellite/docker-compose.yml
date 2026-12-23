@@ -35,6 +35,8 @@ services:
       CLIENT_NAME: ${VOICE_ROOM:-${NODE:?}}
       XDG_RUNTIME_DIR: /run/user/${PUID:?}
       PULSE_SERVER: unix:/run/user/${PUID:?}/pulse/native
+      # The image looks for this under uid 1000 and stops if the folder isn't there.
+      PULSE_COOKIE: /run/user/${PUID:?}/pulse/cookie
       # Empty means PipeWire's default source and sink, which host-setup.sh
       # sets to the USB devices; a node can name others in its .env.local.
       AUDIO_INPUT_DEVICE: ${VOICE_INPUT_DEVICE:-}

@@ -6,9 +6,9 @@
 #
 # Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
 #
-# Only the public half is on: notes from public repos, answered by Claude. The private half needs
-# three things this file doesn't pass in: a private source, a Venice key and a Venice model. It
-# stays that way until Authelia has two-factor (owner).
+# Two halves. Public repos are answered by Claude. The owner's vault is answered by a Venice private
+# model, never by Claude, and that half is off while LUWAK_VENICE_KEY or LUWAK_VENICE_MODEL is blank.
+# They stay blank until chat.${DOMAIN} asks for a second factor (owner; ./README.md).
 #
 # Ways in: Open WebUI over the proxy network, with LUWAK_API_KEY and the owner's address in a
 # header. The published port is for Gatus on sieve, Home Assistant on cellar (`./firewall`) and a
@@ -52,6 +52,14 @@ services:
       LUWAK_MAIL_USER: ${LUWAK_MAIL_USER}
       LUWAK_MAIL_PASSWORD: ${LUWAK_MAIL_PASSWORD}
       LUWAK_MAIL_SENDERS: ${LUWAK_MAIL_SENDERS}
+      # tabbyTally on this node, by container name: this node's firewall keeps containers off its own Traefik.
+      LUWAK_TALLY_URL: http://tabbytally:8790
+      LUWAK_TALLY_KEY: ${LUWAK_TALLY_KEY}
+      # The private half. luwak hands none of these to Claude Code.
+      LUWAK_VENICE_KEY: ${LUWAK_VENICE_KEY:-}
+      LUWAK_VENICE_MODEL: ${LUWAK_VENICE_MODEL:-}
+      LUWAK_VENICE_DAILY: ${LUWAK_VENICE_DAILY:-100}
+      VAULT_TOKEN: ${LUWAK_VAULT_TOKEN:-}
     volumes:
       - ${DATA_DIR:?}/luwak:/data
       - ./config/sources.yaml:/config/sources.yaml:ro
