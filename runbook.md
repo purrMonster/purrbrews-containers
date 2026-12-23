@@ -151,7 +151,7 @@ purrMonster repos and links each answer to its note. Pins its first image, 0.1.0
 **Why.** The owner's luwak v0 (hard stop 2026-12-31) runs on grinder, next to Open WebUI and the embedding worker (owner, 2026-12-23).
 
 **Choices.**
-- Private notes are off: the stack passes in no private source and no Venice key. The owner wants Authelia's two-factor first.
+- Private notes are off: their Venice and vault settings are here but blank. The owner wants Authelia's two-factor first.
 - No route of its own. Port 8791 is open to sieve for Gatus, and to cellar so that Home Assistant can speak the briefing. Chat needs luwak's key and the owner's Open WebUI account.
 - No backup: the repo copies and the search index are made again from GitHub.
 - Claude is reached with the owner's own plan token, so nobody else may use it.
