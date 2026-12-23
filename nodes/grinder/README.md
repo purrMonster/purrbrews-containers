@@ -31,7 +31,7 @@ mail through its relay.
 | [Forgejo](../../stacks/apps/forgejo/) | `git.${DOMAIN}` (no direct port, never public; optional app) | The meowmery vault: private notes in Git |
 | [meowmery](../../stacks/apps/meowmery/) | `meowmery.${DOMAIN}` (no direct port, never public; optional app) | Voice memos, files and text into that vault |
 | Open WebUI | `chat.${DOMAIN}`, or `:8081` | Chat with the cloud model through LiteLLM |
-| [luwak](../../stacks/ai/luwak/README.md) | none; in Open WebUI, `:8791` for Gatus only (optional app) | Answers from the owner's notes, with a link to each |
+| [luwak](../../stacks/ai/luwak/README.md) | none; in Open WebUI, `:8791` for Gatus and Home Assistant only (optional app) | Answers from the owner's notes, with a link to each |
 | [pourOver](../../stacks/automation/pourover/README.md) | none; `:8790` for Gatus only (optional app) | Text in meowGram, a well-filed task in Vikunja |
 | Traefik | — | HTTPS for all of the above, behind Authelia |
 | Komodo Periphery | — | Lets Komodo on cellar manage this node's containers |

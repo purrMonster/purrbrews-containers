@@ -152,9 +152,10 @@ purrMonster repos and links each answer to its note. Pins its first image, 0.1.0
 
 **Choices.**
 - Private notes are off: the stack passes in no private source and no Venice key. The owner wants Authelia's two-factor first.
-- No route of its own. Port 8791 is open to sieve only, for Gatus. Chat needs luwak's key and the owner's Open WebUI account.
+- No route of its own. Port 8791 is open to sieve for Gatus, and to cellar so that Home Assistant can speak the briefing. Chat needs luwak's key and the owner's Open WebUI account.
 - No backup: the repo copies and the search index are made again from GitHub.
 - Claude is reached with the owner's own plan token, so nobody else may use it.
+- The settings for the house, the briefing and email are here already, all optional. Image 0.1.0 ignores them.
 
 **Evidence.** The stack ran in a sandbox with made-up settings and a local build of luwak: healthy, all seven repos indexed
 (2,156 passages), about 104 MB, the right notes found for "Which node runs Vaultwarden?", another account refused.
