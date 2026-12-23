@@ -55,13 +55,13 @@ Keep an SSH session to percolator open until the end: SSH uses your key, not Aut
    Go on only after `GOOD` (its warnings about `audience` aren't new). Otherwise nothing has changed yet: use the way back.
 
    ```bash
-   ./compose.sh authelia up -d --force-recreate
-   sudo docker logs authelia --tail 5      # "Startup complete"
+   ./compose.sh authelia up -d --force-recreate --wait     # ends with "Healthy", in about 20 seconds
+   sudo docker logs authelia 2>&1 | grep "Startup complete"
    ```
 
 3. **Enrol your phone.** Open `https://chat.${DOMAIN}` in a private window and sign in: Authelia asks for a second factor and offers
    *Register device*. Choose One-Time Password → *Add*, type the code from the mail, scan the QR code, type a code from the app.
-   Enrolling can't come before step 2: Authelia hides it until some page asks for it.
+   It ends on "Successfully added", not on the chat page. Enrolling can't come before step 2: Authelia hides it until some page asks for it.
    **No mail?** On percolator, with your own login name. It prints a link that holds the secret, so clear the screen after:
 
    ```bash
@@ -76,7 +76,7 @@ Keep an SSH session to percolator open until the end: SSH uses your key, not Aut
 
 ```bash
 sed -i 's/^CHAT_AUTH_POLICY=.*/CHAT_AUTH_POLICY=one_factor/' .env.local
-./render-configs.sh && ./compose.sh authelia up -d --force-recreate
+./render-configs.sh && ./compose.sh authelia up -d --force-recreate --wait
 ```
 
 **Lost phone:** `sudo docker exec authelia authelia storage user totp delete <login> --config /config/configuration.yml`, then enrol again.

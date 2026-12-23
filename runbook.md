@@ -183,9 +183,12 @@ whoever hasn't enrolled. With a level for one page, a mistake costs the chat and
 instead of LLDAP. At `one_factor` nothing changed. At `two_factor` a password alone still opened every page but the chat; the
 chat opened with a code; bots and strangers stayed out. The enrolment page appeared, sent its mail code and showed the QR step.
 Enrolling and removing a phone from the command line worked, and so did the way back.
+Then the README's steps were run word for word on a throwaway percolator: this repo's scripts upgrading from `main`, LLDAP,
+Authelia, a stand-in mail server on the relay's address and name (TLS checked), Traefik in front, a real browser and two made-up
+users. Everything worked but one line: the log was read before Authelia had finished starting. The steps now wait for it.
 Fleet tests: 115 passed, 12 skipped, 1 failed (`test_repo_node_folders_hosts_as_root`, which fails on `main` there too).
 
-**Not checked.** LLDAP, the real mail, Traefik in front, and Open WebUI behind it.
+**Not checked.** The real mail relay and Purelymail, a real phone app, grinder's own Traefik, and Open WebUI behind it.
 
 **Undo.** `CHAT_AUTH_POLICY=one_factor`, render, recreate Authelia. For the port, revert the compose file and its `firewall` file.
 
