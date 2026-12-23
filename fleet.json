@@ -54,7 +54,8 @@
         "forgejo",
         "luwak",
         "meowmery",
-        "pourover"
+        "pourover",
+        "tabbytally"
       ],
       "prerequisites": [
         "Application owner accounts created and initial passwords changed.",
@@ -65,6 +66,7 @@
         "forgejo: the old VM's data restored first (stacks/apps/forgejo/README.md).",
         "meowmery: after forgejo, with a token from it (stacks/apps/meowmery/README.md).",
         "luwak: a Claude Code token, and the owner's Open WebUI account (stacks/ai/luwak/README.md).",
+        "tabbytally: its first person added after the first up (stacks/apps/tabbytally/README.md).",
         "pourOver: its LLM service account and both Vikunja tokens exist (stacks/automation/pourover/README.md)."
       ]
     }

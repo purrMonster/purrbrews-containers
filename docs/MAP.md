@@ -69,6 +69,7 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | Links, read-later | Karakeep | mochaPot (optional) |
 | Private notes (the meowmery vault) and their history | Forgejo | grinder (optional) |
 | Capture into those notes: voice, files, text | meowmery | grinder (optional) |
+| Money: a ledger from bank alert emails | tabbyTally | grinder (optional) |
 | Answers from the owner's notes | luwak, in Open WebUI | grinder (optional) |
 | Automations and their vectors | n8n, pgvector | grinder |
 | Home automation | Home Assistant | cellar |
@@ -79,4 +80,4 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | Repo | What it is |
 |---|---|
 | purrbrews-bootstrap | Turns a fresh Debian install into a node and keeps its SSH keys in step |
-| persianPerch, pourOver, meowGram, purrCafe, luwak | Apps with their own repos; this repo only runs their published images |
+| persianPerch, pourOver, meowGram, purrCafe, luwak, tabbyTally | Apps with their own repos; this repo only runs their published images |

@@ -47,6 +47,10 @@
         href: https://actualbudget.{{HOMEPAGE_VAR_DOMAIN}}
         icon: actual-budget.svg
         description: Budgeting
+    - tabbyTally:
+        href: https://tabbytally.{{HOMEPAGE_VAR_DOMAIN}}
+        icon: mdi-cash-multiple
+        description: Payments, balance ahead and limits
     - FreshRSS:
         href: https://freshrss.{{HOMEPAGE_VAR_DOMAIN}}
         icon: freshrss.svg

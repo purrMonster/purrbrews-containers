@@ -557,6 +557,11 @@ endpoints:
     name: meowmery
     url: "https://meowmery.${DOMAIN}/"
     enabled: ${GATUS_WATCH_GRINDER}
+  - <<: *own-login
+    group: "apps: grinder"
+    name: tabbytally
+    url: "https://tabbytally.${DOMAIN}/"
+    enabled: ${GATUS_WATCH_GRINDER}
   - <<: *behind-sso
     group: "apps: grinder"
     name: open webui
