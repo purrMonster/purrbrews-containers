@@ -52,6 +52,7 @@
       "tier": "optional",
       "optional": [
         "forgejo",
+        "luwak",
         "meowmery",
         "pourover"
       ],
@@ -63,6 +64,7 @@
         "litellm: the cloud model and its API key chosen (stacks/ai/litellm/README.md).",
         "forgejo: the old VM's data restored first (stacks/apps/forgejo/README.md).",
         "meowmery: after forgejo, with a token from it (stacks/apps/meowmery/README.md).",
+        "luwak: a Claude Code token, and the owner's Open WebUI account (stacks/ai/luwak/README.md).",
         "pourOver: its LLM service account and both Vikunja tokens exist (stacks/automation/pourover/README.md)."
       ]
     }

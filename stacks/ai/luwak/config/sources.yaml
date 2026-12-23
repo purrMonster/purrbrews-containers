@@ -1,0 +1,10 @@
+# What luwak reads. Every source here is a public repo, so Claude may answer from it.
+# Never add a private source to this list with `tier: public`; luwak refuses one that needs a token.
+sources:
+  - {name: purrbrews-containers, tier: public, url: "https://github.com/purrMonster/purrbrews-containers", exclude: ["deprecated/*"]}
+  - {name: purrbrews-bootstrap, tier: public, url: "https://github.com/purrMonster/purrbrews-bootstrap"}
+  - {name: meowGram, tier: public, url: "https://github.com/purrMonster/meowGram"}
+  - {name: pourOver, tier: public, url: "https://github.com/purrMonster/pourOver", exclude: ["docs/later/*"]}
+  - {name: purrCafe, tier: public, url: "https://github.com/purrMonster/purrCafe"}
+  - {name: persianPerch, tier: public, url: "https://github.com/purrMonster/persianPerch"}
+  - {name: tabbyTally, tier: public, url: "https://github.com/purrMonster/tabbyTally"}

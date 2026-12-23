@@ -1,0 +1,3 @@
+# luwak's port is for Gatus on sieve only (its health check, stacks/monitoring/gatus).
+# A `route` rule matches the container port (8000), not the published one (8791).
+route tcp 8000 $SIEVE_LAN_IP   # luwak health check from Gatus on sieve

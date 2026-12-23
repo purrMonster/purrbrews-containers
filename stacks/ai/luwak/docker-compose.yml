@@ -1,0 +1,47 @@
+# luwak: a personal assistant that answers from its owner's notes, inside Open WebUI (chat.${DOMAIN}).
+# Source and docs: https://github.com/purrMonster/luwak
+#
+# Image: luwak's release, published by its GitHub Actions from a v* tag and pinned here by tag and
+# digest (the release's job summary prints this line).
+#
+# Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
+#
+# Only the public half is on: notes from public repos, answered by Claude. The private half needs
+# three things this file doesn't pass in: a private source, a Venice key and a Venice model. It
+# stays that way until Authelia has two-factor (owner).
+#
+# Ways in: Open WebUI over the proxy network, with LUWAK_API_KEY and the owner's address in a
+# header. The published port is for Gatus on sieve (`./firewall`) and a curl on this node.
+services:
+  luwak:
+    image: ghcr.io/purrmonster/luwak:0.1.0@sha256:cdf4715b9a83fd3ebe965932401ea6e193aca559e36c9cb066c899075ec5643a
+    container_name: luwak
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Idle it needs about 100 MB; each question also starts Claude Code, one at a time.
+    mem_limit: 1g
+    ports:
+      - "8791:8000"
+    environment:
+      TZ: ${TZ}
+      LUWAK_API_KEY: ${LUWAK_API_KEY}
+      LUWAK_OWNERS: ${LUWAK_OWNERS}
+      LUWAK_SOURCES: /config/sources.yaml
+      # Without the embedding worker luwak still searches, by words only.
+      LUWAK_EMBED_URL: http://embedding-worker:8000
+      LUWAK_CLAUDE_MODEL: ${LUWAK_CLAUDE_MODEL}
+      LUWAK_CLAUDE_DAILY: ${LUWAK_CLAUDE_DAILY}
+      CLAUDE_CODE_OAUTH_TOKEN: ${LUWAK_CLAUDE_TOKEN}
+    volumes:
+      - ${DATA_DIR:?}/luwak:/data
+      - ./config/sources.yaml:/config/sources.yaml:ro
+
+networks:
+  default:
+    name: proxy
+    external: true

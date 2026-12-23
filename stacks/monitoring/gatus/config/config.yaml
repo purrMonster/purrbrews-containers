@@ -573,6 +573,19 @@ endpoints:
     name: n8n
     url: "https://n8n.${DOMAIN}/"
     enabled: ${GATUS_WATCH_GRINDER}
+  # luwak has no route either (people reach it through Open WebUI): checked on its port, open to sieve only.
+  - name: luwak
+    enabled: ${GATUS_WATCH_GRINDER}
+    group: "apps: grinder"
+    url: "http://192.168.1.14:8791/healthz"
+    interval: 5m
+    conditions:
+      - "[CONNECTED] == true"
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+    alerts:
+      - type: ntfy
+        description: "luwak on grinder isn't answering"
   # pourOver has no route (nobody opens it; it reaches out to meowGram), so it's checked on its
   # port, which grinder's firewall opens to sieve only. /healthz also proves its SQLite opens.
   - name: pourover
