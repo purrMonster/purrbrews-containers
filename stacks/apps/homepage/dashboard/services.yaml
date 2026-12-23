@@ -21,6 +21,10 @@
         href: https://paperless.{{HOMEPAGE_VAR_DOMAIN}}
         icon: paperless-ngx.svg
         description: Scanned documents
+    - Forgejo:
+        href: https://git.{{HOMEPAGE_VAR_DOMAIN}}
+        icon: forgejo.svg
+        description: Notes vault (Git)
     - Vaultwarden:
         href: https://vault.{{HOMEPAGE_VAR_DOMAIN}}
         icon: vaultwarden.svg

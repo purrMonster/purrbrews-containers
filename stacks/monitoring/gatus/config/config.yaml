@@ -547,6 +547,11 @@ endpoints:
     name: paperless
     url: "https://paperless.${DOMAIN}/"
     enabled: ${GATUS_WATCH_GRINDER}
+  - <<: *own-login
+    group: "apps: grinder"
+    name: forgejo
+    url: "https://git.${DOMAIN}/"
+    enabled: ${GATUS_WATCH_GRINDER}
   - <<: *behind-sso
     group: "apps: grinder"
     name: open webui
