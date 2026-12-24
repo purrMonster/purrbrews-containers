@@ -168,8 +168,10 @@ briefing over the proxy network by container name, a dump restores on an empty d
 `claude/assistant-access`, which contains PR 5). This stack ran an image of that code on a Mac, with Docker volumes
 instead of the node's folders and other container names: `/mcp`, `/api/v1` and the briefing answered. `main` was merged in the same day.
 
-**Where we stopped / next step.** The image's digest, which exists once tabbyTally's `v0.1.0` is tagged. Then merge, and
-follow the stack's README.
+**Released the same day.** tabbyTally `v0.1.0` is out, and the stack now pins its digest, taken from the release's own Compose
+file. The package stays private (owner); grinder already has a token for it (owner). That grinder can download it is not checked.
+
+**Where we stopped / next step.** Deploy on grinder by the stack's README.
 
 — Claude
 
