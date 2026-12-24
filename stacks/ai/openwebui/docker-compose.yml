@@ -19,6 +19,27 @@ services:
       OPENAI_API_KEY: not-needed-on-the-proxy-network
       ENABLE_OLLAMA_API: "false"
       WEBUI_AUTH: "true"
+      WEBUI_URL: https://chat.${DOMAIN}
+      # Accounts come from Authelia only: no passwords and no sign-up form here. A public client
+      # with PKCE, so there is no secret to copy between percolator and this node.
+      # While Authelia is down nobody new can sign in, on port 8081 either.
+      ENABLE_SIGNUP: "false"
+      ENABLE_LOGIN_FORM: "false"
+      ENABLE_PASSWORD_AUTH: "false"
+      ENABLE_OAUTH_SIGNUP: "true"
+      OAUTH_AUTO_REDIRECT: "true"
+      OAUTH_PROVIDER_NAME: Authelia
+      OAUTH_CLIENT_ID: openwebui
+      OAUTH_TOKEN_ENDPOINT_AUTH_METHOD: none
+      OAUTH_CODE_CHALLENGE_METHOD: S256
+      OAUTH_SCOPES: openid profile email groups
+      OPENID_PROVIDER_URL: https://authelia.${DOMAIN}/.well-known/openid-configuration
+      OPENID_REDIRECT_URI: https://chat.${DOMAIN}/oauth/oidc/callback
+      # Admins in LLDAP are admins here. The very first account becomes admin whatever its group.
+      ENABLE_OAUTH_ROLE_MANAGEMENT: "true"
+      OAUTH_ROLES_CLAIM: groups
+      OAUTH_ALLOWED_ROLES: ${LLDAP_HOUSEHOLD_GROUP}
+      OAUTH_ADMIN_ROLES: ${LLDAP_ADMIN_GROUP}
       TZ: ${TZ}
     volumes:
       - ${DATA_DIR:?}/openwebui:/app/backend/data

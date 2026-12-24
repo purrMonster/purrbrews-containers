@@ -332,6 +332,22 @@ identity_providers:
         userinfo_signed_response_alg: 'none'
         token_endpoint_auth_method: 'client_secret_basic'
 
+      - client_id: 'openwebui'
+        client_name: 'Open WebUI'
+        # On grinder. Public with PKCE, like OpenCloud's, so no secret has to be copied there.
+        public: true
+        authorization_policy: 'household'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://chat.${DOMAIN}/oauth/oidc/callback'
+        scopes: ['openid', 'profile', 'email', 'groups']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        access_token_signed_response_alg: 'none'
+        userinfo_signed_response_alg: 'none'
+        token_endpoint_auth_method: 'none'
+
       - client_id: 'vikunja'
         client_name: 'Vikunja'
         client_secret: '${VIKUNJA_OIDC_CLIENT_SECRET_HASH}'

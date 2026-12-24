@@ -20,7 +20,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 1. **The image.** If the package is private, `sudo docker login ghcr.io` on grinder with a token that can only read packages.
 2. **Claude.** On your own computer run `claude setup-token` and keep the result for the setup questions. It uses your
    plan, so luwak answers one Open WebUI account only.
-3. **Your Open WebUI email**, exactly as that account has it.
+3. **Your Open WebUI email.** Open WebUI signs in with Authelia, so it is your email in LLDAP.
 
 4. **For the house and the briefing**. Press Enter for each one you don't have yet; that part is then off.
    What to make in each service: [luwak's list](https://github.com/purrMonster/luwak/blob/main/docs/INTEGRATIONS.md).

@@ -144,6 +144,30 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-24 — Open WebUI signs in with Authelia
+
+**What.** Open WebUI's accounts come from Authelia (client `openwebui`), and its own passwords and sign-up are off. LLDAP admins are
+admins there, household members are ordinary users.
+
+**Why.** The owner didn't remember making the account it had, and asked to delete its data and use Authelia instead.
+
+**Choices.**
+- OpenID Connect, not the login header Authelia sends: any container on the `proxy` network, or anyone on port 8081, could forge the header.
+- A public client with PKCE, like OpenCloud's, so no secret is copied from percolator to grinder.
+- Authelia still guards the page itself, so a second factor on `chat.${DOMAIN}` (PR 130) would cover this too.
+
+**Evidence.** Authelia 4.39.28 with this template, Open WebUI 0.13.4 from PyPI with this compose file's settings, and a real browser, in a
+sandbox with made-up users: the first admin became admin, a household member became a user, someone in neither group was refused, and
+password sign-in and sign-up were refused. Fleet tests: 115 passed, 12 skipped, 1 failed (`test_repo_node_folders_hosts_as_root`, which
+fails on `main` there too).
+
+**Not checked.** The nodes themselves, LLDAP, Traefik in front, and the published Open WebUI image.
+
+**Undo.** Revert, recreate Authelia and Open WebUI. Accounts made through Authelia have no password they know, so put the old data folder back too.
+
+**Where we stopped / next step.** The owner: percolator first (render, recreate Authelia), then grinder: Open WebUI down, its data folder moved
+aside, up again, sign in first.
+
 ## 2026-12-24 — Voice: luwak's sentences, and a first run without the hardware
 
 **What.** `stacks/home/homeassistant/luwak-voice/`: two Home Assistant files and an install script, for "brief me" (luwak's
