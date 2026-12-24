@@ -163,6 +163,26 @@ install, from sound to a spoken "what time is it" and "brief me", ran in a sandb
 
 **Where we stopped / next step.** The owner runs the install script on the Mac, then the speech-to-text time goes in here.
 
+## 2026-12-24 — tabbyTally 0.1.1
+
+**What.** The image goes from 0.1.0 to 0.1.1: a connection check before a mailbox is saved, counts and a sync state for each
+mailbox, "Delete and purge", and accounts that add themselves from bank emails. The stack's README gained the steps for an
+update and for undoing one. No setting, folder or port changed.
+
+**Why.** The owner asked for these after connecting the first mailbox on grinder.
+
+**Evidence.** With this stack's file on a Mac, Docker volumes instead of the node's folders, made-up data and builds of both
+releases' source: 0.1.0 started, was copied, was updated to 0.1.1 (database migration 7), and went back to 0.1.0 from the copy
+with its person, history and sign-in intact. The web container reached a mail server on port 993, which the new check needs.
+
+**Not checked.** grinder itself, a real mailbox, and pulling the private image. The release workflow started the published one.
+
+**How to undo.** The stack's README, "The way back". Reverting this commit alone isn't enough.
+
+**Where we stopped / next step.** The owner makes the copy and updates grinder.
+
+— Claude
+
 ## 2026-12-24 — tabbyTally on grinder
 
 **What.** A stack for tabbyTally (`stacks/apps/tabbytally`), optional on grinder, so luwak's briefing can have money lines.
