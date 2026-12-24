@@ -18,8 +18,8 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 
 ## Bring-up
 
-If the image is private: `sudo docker login ghcr.io` on grinder, with a token that can only read packages. Then, as
-`barista` in `/opt/purrbrews/nodes/grinder`, on a reviewed commit:
+The image is private and stays so (owner, 2026-12-24). grinder has a token for it; if a download is refused, run
+`sudo docker login ghcr.io` there again, with a token that can only read packages. Then, as `barista` in `/opt/purrbrews/nodes/grinder`, on a reviewed commit:
 
 ```bash
 ./compose.sh tabbytally up -d --wait

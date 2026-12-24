@@ -170,7 +170,8 @@ instead of the node's folders and other container names: `/mcp`, `/api/v1` and t
 
 **Later that day.** The stack was merged before the digest was in, so the pin tests failed on `main`; the digest is in now, read from the
 registry and the same as in the release's notes. A build of the `v0.1.0` source ran from this file with made-up data: luwak's code read
-the briefing, its key got 401 elsewhere, and a dump restored. The published image itself couldn't be pulled in the sandbox.
+the briefing, its key got 401 elsewhere, and a dump restored. The published image itself couldn't be pulled in the sandbox, but
+the release workflow started it and restored a copy from it. The package stays private (owner); grinder has a token for it.
 
 **Where we stopped / next step.** Follow the stack's README on grinder.
 
