@@ -107,6 +107,7 @@ ingress:
   # devices in the house, and Speedtest (sieve) doesn't need the internet. Reach them over Tailscale.
   # The same for git (Forgejo, grinder): it holds the owner's private notes, and Git clients can't pass Authelia.
   # And for meowmery (grinder): its page shows those notes, and its API has no Authelia in front.
+  # And for tabbytally (grinder): it holds bank data, with a password as its only gate.
 
   # Anything else that reaches the tunnel gets a 404, never a default backend.
   - service: http_status:404

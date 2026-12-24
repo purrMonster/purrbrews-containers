@@ -1,0 +1,4 @@
+# tabbyTally: the ledger as a dump, and its keys. Without the reader's key the saved mailbox passwords
+# in the dump can't be opened and have to be typed in again.
+pg    tabbytally  tabbytally-postgres  tabbytally  postgres
+path  tabbytally/keys

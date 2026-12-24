@@ -144,6 +144,35 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-24 — tabbyTally on grinder
+
+**What.** A stack for tabbyTally (`stacks/apps/tabbytally`), optional on grinder, so luwak's briefing can have money lines.
+Nothing on a node changed.
+
+**Why grinder** (Claude's choice, open to change). luwak is there, and the two then talk inside the node. grinder had about
+10.5 GB free on 23 Dec; tabbyTally used 180 MB when empty. cellar has more room, but it holds Home Assistant and the
+backups, and luwak would need a firewall opening to reach it. To move it, move its name between the two `node.conf` files,
+the optional lists in `fleet.json`, and its checks.
+
+**Decided.** LAN and tailnet only, with the app's own passwords. Authelia can be added later without losing anything. The
+keys it makes go into the encrypted backup, so a restore keeps the saved mailbox passwords.
+
+**Verified** in a sandbox with a build of tabbyTally PR 5 and made-up data: it starts from this file, luwak's code reads the
+briefing over the proxy network by container name, a dump restores on an empty database, and the tests pass but for the pin.
+
+**Not checked.** grinder itself, Traefik's route and certificate, a real mailbox, the nightly backup.
+
+**How to undo.** `./compose.sh tabbytally down` on grinder, then revert.
+
+**Also on 24 December.** 0.1.0 gained a read-only MCP server and API for assistants (tabbyTally branch
+`claude/assistant-access`, which contains PR 5). This stack ran an image of that code on a Mac, with Docker volumes
+instead of the node's folders and other container names: `/mcp`, `/api/v1` and the briefing answered. `main` was merged in the same day.
+
+**Where we stopped / next step.** The image's digest, which exists once tabbyTally's `v0.1.0` is tagged. Then merge, and
+follow the stack's README.
+
+— Claude
+
 ## 2026-12-24 — Open WebUI signs in with Authelia
 
 **What.** Open WebUI's accounts come from Authelia (client `openwebui`), and its own passwords and sign-up are off. LLDAP admins are

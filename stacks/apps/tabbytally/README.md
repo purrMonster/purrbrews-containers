@@ -1,0 +1,79 @@
+# tabbyTally
+
+A ledger that builds itself from bank alert emails: payments, balances for the coming weeks, due dates and limits. luwak
+takes the money lines of its morning briefing from here. Source and docs:
+[purrMonster/tabbyTally](https://github.com/purrMonster/tabbyTally).
+
+Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--include-optional tabbytally`).
+
+| | |
+|---|---|
+| URL | `https://tabbytally.${DOMAIN}`, on the LAN and the tailnet only; no direct port |
+| Data | `/srv/data/tabbytally`: `db` (PostgreSQL) and `keys` (made on first start) |
+| Sign-in | Its own usernames and passwords |
+| Memory | About 180 MB in all, measured empty |
+| Talks to | The mailboxes people connect, over IMAP. No AI model |
+
+**Never add this host to the tunnel.** `tests/test_infrastructure.py` keeps it out.
+
+## Bring-up
+
+If the image is private: `sudo docker login ghcr.io` on grinder, with a token that can only read packages. Then, as
+`barista` in `/opt/purrbrews/nodes/grinder`, on a reviewed commit:
+
+```bash
+./compose.sh tabbytally up -d --wait
+./compose.sh tabbytally run --rm --no-deps setup people add     # asks for a username, a name and a password
+```
+
+On sieve: `./render-configs.sh`, then `./compose.sh pihole up -d --force-recreate`; the same for `pihole-secondary` on
+mochaPot. Recreate Gatus on sieve for its new check.
+
+Then sign in and connect a mailbox under Settings, Mailboxes, with an app password. Under Ahead, type each account's
+balance and add the bills. Without a typed balance the briefing has no balance line.
+
+## The key for luwak
+
+```bash
+./compose.sh tabbytally run --rm --no-deps setup people briefing-key USERNAME          # shown once
+./compose.sh tabbytally run --rm --no-deps setup people briefing-key USERNAME --off    # stops it
+```
+
+It opens `/api/briefing` and nothing else. In luwak's settings the address is `http://tabbytally:8790`: both are on this
+node, and the `https` address doesn't work from a container here, because the firewall only lets the LAN reach Traefik.
+
+## Is it working?
+
+- [ ] `https://tabbytally.${DOMAIN}` shows the sign-in page, and from mobile data with Tailscale off it doesn't open.
+- [ ] Settings, Mailboxes says "Read at" with a time in the last few minutes.
+- [ ] From luwak's container the key gets 200 on `/api/briefing` and 401 on `/api/entries`:
+
+      sudo docker exec luwak python -c "import os,httpx; k={'Authorization':'Bearer '+os.environ['LUWAK_TALLY_KEY']}; print([httpx.get('http://tabbytally:8790/api/'+p,headers=k).status_code for p in ('briefing','entries?month=2026-12')])"
+
+- [ ] `sudo ./backup.sh plan` lists `tabbytally`.
+
+## Restore
+
+With the node's files back, `keys` included, and `db` empty:
+
+```bash
+./compose.sh tabbytally up -d --wait
+./compose.sh tabbytally stop web worker reader
+sudo cat /srv/dumps/grinder/tabbytally/tabbytally.pgdump | sudo docker exec -i tabbytally-postgres pg_restore -U postgres -d tabbytally --clean --if-exists
+./compose.sh tabbytally up -d --wait
+```
+
+## The way back
+
+`./compose.sh tabbytally down`, before going back to a commit without this app. An older image doesn't start on a newer
+database, so undoing an update needs the dump from before it.
+
+## Things worth knowing
+
+- **Sign in with Authelia** is built into the app and off here. It needs a client in Authelia's config and a secret; how is in
+  the app's `ledger/README.md`.
+- **Assistants** can read a person's ledger at `https://tabbytally.${DOMAIN}/mcp` with a key from Settings, Assistants. Read
+  only, and only from the LAN or the tailnet. What an assistant reads goes to the company that runs its model. Authelia in
+  front of this host would turn those keys away.
+- **The app's own `backup.sh` and `people.sh`** aren't used here. The node's backup makes the copies, so the app says where
+  to look instead of checking them.

@@ -1,0 +1,9 @@
+# <path under DATA_DIR> <uid>:<gid> [mode]. 10001 is the app's user, 999 is postgres's; both are fixed in their images.
+# One key folder per service, and each service mounts only its own.
+tabbytally 0:0 755
+tabbytally/db 999:999 700
+tabbytally/keys 0:0 755
+tabbytally/keys/admin 999:999 750
+tabbytally/keys/reader 10001:10001 750
+tabbytally/keys/worker 10001:10001 750
+tabbytally/keys/web 10001:10001 750

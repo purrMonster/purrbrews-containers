@@ -30,6 +30,7 @@ mail through its relay.
 | [Paperless-ngx](../../stacks/apps/paperless/) | `paperless.${DOMAIN}` (no direct port) | Scanned documents; Authelia OIDC and a local admin |
 | [Forgejo](../../stacks/apps/forgejo/) | `git.${DOMAIN}` (no direct port, never public; optional app) | The meowmery vault: private notes in Git |
 | [meowmery](../../stacks/apps/meowmery/) | `meowmery.${DOMAIN}` (no direct port, never public; optional app) | Voice memos, files and text into that vault |
+| [tabbyTally](../../stacks/apps/tabbytally/) | `tabbytally.${DOMAIN}` (no direct port, never public; optional app) | A ledger from bank alert emails |
 | Open WebUI | `chat.${DOMAIN}`, or `:8081` | Chat with the cloud model through LiteLLM |
 | [luwak](../../stacks/ai/luwak/README.md) | none; in Open WebUI, `:8791` for Gatus and Home Assistant only (optional app) | Answers from the owner's notes, with a link to each |
 | [pourOver](../../stacks/automation/pourover/README.md) | none; `:8790` for Gatus only (optional app) | Text in meowGram, a well-filed task in Vikunja |
@@ -100,6 +101,7 @@ n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
 | `/srv/data/paperless/{data,media,export}`, `paperless/postgres` | documents, database | **yes** (database as a dump) |
 | `/srv/data/forgejo` | the meowmery vault, accounts, pull requests | **yes** (database as a dump) |
 | `/srv/data/meowmery` | the capture queue, kept originals, speech models | **yes**, without the models (queue as a dump) |
+| `/srv/data/tabbytally` | the ledger, saved bank emails, its keys | **yes** (database as a dump) |
 | `/srv/data/postgres-vector` | embeddings | no; derived, can be rebuilt |
 | `/srv/data/luwak` | copies of the public repos (and of the vault, with private notes on), their search index | no; made again |
 | `/srv/data/openwebui` | chats, settings | yes |

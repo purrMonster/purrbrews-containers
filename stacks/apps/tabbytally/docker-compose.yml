@@ -1,0 +1,142 @@
+# tabbyTally: a ledger built from bank alert emails, with balances ahead, due dates and limits.
+# Source and docs: https://github.com/purrMonster/tabbyTally. Its own compose.yaml is for one computer; this is
+# the same six services with the fleet's folders, names and limits.
+#
+# LAN and tailnet only, by its own sign-in: it holds bank data, and Authelia has no two-factor yet.
+# No Authelia in front: luwak reads /api/briefing with a key of its own, which can't follow a login page.
+#
+# keys and setup run once and stop. Passwords and keys are made on first start under keys/, one folder
+# per service, so nothing here goes in secrets.conf.
+#
+# Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
+x-app: &app
+  image: ghcr.io/purrmonster/tabbytally:0.1.0
+x-hardened: &hardened
+  <<: *app
+  restart: unless-stopped
+  mem_limit: 256m
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  depends_on:
+    setup:
+      condition: service_completed_successfully
+x-database: &database
+  TZ: ${TZ}
+  PGHOST: tabbytally-postgres
+  PGDATABASE: tabbytally
+
+services:
+  keys:
+    <<: *app
+    container_name: tabbytally-keys
+    command: [keys]
+    user: root
+    network_mode: none
+    volumes: &all-keys
+      - ${DATA_DIR:?}/tabbytally/keys/admin:/keys/admin
+      - ${DATA_DIR:?}/tabbytally/keys/reader:/keys/reader
+      - ${DATA_DIR:?}/tabbytally/keys/worker:/keys/worker
+      - ${DATA_DIR:?}/tabbytally/keys/web:/keys/web
+
+  postgres:
+    image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    container_name: tabbytally-postgres
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      TZ: ${TZ}
+      POSTGRES_DB: tabbytally
+      POSTGRES_PASSWORD_FILE: /keys/postgres
+    volumes:
+      # Local disk only, never a network share.
+      - ${DATA_DIR:?}/tabbytally/db:/var/lib/postgresql/data
+      - ${DATA_DIR:?}/tabbytally/keys/admin:/keys:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d tabbytally"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+
+  setup:
+    <<: *app
+    container_name: tabbytally-setup
+    command: [setup]
+    user: root
+    environment:
+      <<: *database
+      PGUSER: postgres
+      PGPASSWORD_FILE: /keys/admin/postgres
+      WEB_URL: https://tabbytally.${DOMAIN}
+    volumes: *all-keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Reads the mailboxes over IMAP. The only service that can open a saved mailbox password.
+  reader:
+    <<: *hardened
+    container_name: tabbytally-reader
+    entrypoint: [python, -m, src.cli]
+    working_dir: /app/imap-receiver
+    command: [observe]
+    stop_grace_period: 30s
+    environment:
+      <<: *database
+      PGUSER: imap_receiver_runtime
+      PGPASSWORD_FILE: /keys/database
+      MAILROOM_KEY_FILE: /keys/mail_key
+    volumes:
+      - ${DATA_DIR:?}/tabbytally/keys/reader:/keys:ro
+
+  worker:
+    <<: *hardened
+    container_name: tabbytally-worker
+    command: [worker]
+    environment:
+      <<: *database
+      PGUSER: tabby_worker
+      PGPASSWORD_FILE: /keys/database
+    volumes:
+      - ${DATA_DIR:?}/tabbytally/keys/worker:/keys:ro
+
+  web:
+    <<: *hardened
+    container_name: tabbytally
+    command: [web]
+    environment:
+      <<: *database
+      PGUSER: tabby_web
+      PGPASSWORD_FILE: /keys/database
+      MAILROOM_PUBLIC_KEY_FILE: /keys/mail_key_public
+      WEB_URL: https://tabbytally.${DOMAIN}
+      # luwak asks for http://tabbytally:8790 over the proxy network. Any other name is refused.
+      ALSO_CALLED: tabbytally
+      BACKUPS_BY: the fleet's nightly backup
+    volumes:
+      - ${DATA_DIR:?}/tabbytally/keys/web:/keys:ro
+    networks:
+      - proxy
+      - default
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8790/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.tabbytally.rule=Host(`tabbytally.${DOMAIN}`)
+      - traefik.http.routers.tabbytally.entrypoints=websecure
+      - traefik.http.routers.tabbytally.tls.certresolver=cloudflare
+      - traefik.http.services.tabbytally.loadbalancer.server.port=8790
+
+networks:
+  proxy:
+    external: true
