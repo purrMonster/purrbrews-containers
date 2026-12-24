@@ -27,6 +27,17 @@ http:
       middlewares: [authelia-basic, secure-headers]
       service: gatus
 
+    # The one write path on that API: cellar's morning backup check posts its
+    # readings here (gatus config.yaml, external-endpoints). No Authelia, because
+    # Gatus wants its own bearer token in the same header; instead only cellar's
+    # address gets in, only with POST, and only to the backup readings.
+    gatus-backup:
+      rule: Host(`gatus-api.{{ env "DOMAIN" }}`) && Method(`POST`) && PathRegexp(`^/api/v1/endpoints/backup_[a-z]+/external$`)
+      priority: 1000
+      entryPoints: [websecure]
+      middlewares: [cellar-only, secure-headers]
+      service: gatus
+
     netalertx:
       rule: Host(`netalertx.{{ env "DOMAIN" }}`)
       entryPoints: [websecure]
@@ -71,6 +82,10 @@ http:
         trustForwardHeader: true
         authResponseHeaders: [Remote-User, Remote-Groups, Remote-Email, Remote-Name]
         maxResponseBodySize: 65536
+
+    cellar-only:
+      ipAllowList:
+        sourceRange: ['{{ env "CELLAR_LAN_IP" }}']
 
     pihole-admin:
       redirectRegex:

@@ -14,6 +14,7 @@ dead node then takes down only that node's pages, never the whole fleet's.
 |---|---|---|
 | `pihole.${DOMAIN}` | Pi-hole, `host.docker.internal:8080` (`/` → `/admin/`) | Authelia |
 | `gatus.${DOMAIN}` | `gatus:8080` | Authelia |
+| `gatus-api.${DOMAIN}` | `gatus:8080`, `/api/v1/` only | Authelia Basic auth; `POST` of a backup reading: Gatus's own token, from cellar's address only |
 | `netalertx.${DOMAIN}` | NetAlertX, `host.docker.internal:20211` | Authelia |
 | `traefik-sieve.${DOMAIN}` | Traefik's dashboard | Authelia |
 | `ntfy.${DOMAIN}` | `ntfy:8080` | ntfy's own accounts |

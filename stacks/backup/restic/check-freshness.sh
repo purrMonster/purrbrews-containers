@@ -14,6 +14,10 @@
 # node is checked the day its first backup file lands, and nobody has to
 # remember to add it here.
 #
+# The result also goes to Gatus on sieve, one reading per node and one for the
+# Drive copy, for purrCafe's backup card (GATUS_BACKUP_TOKEN in secrets.hub.conf;
+# blank = not sent). Best effort: it never changes this script's exit code.
+#
 #   sudo ../../stacks/backup/restic/check-freshness.sh           alerts on anything stale
 #   sudo ../../stacks/backup/restic/check-freshness.sh --quiet   only the exit code and the alert
 #
@@ -57,13 +61,24 @@ now="$(date +%s)"
 limit=$(( MAX_AGE_HOURS * 3600 ))
 age_h() { echo $(( ($1) / 3600 )); }
 
+# What each reading says. A node is only as fresh as the oldest thing it needs
+# for a restore, so `oldest` keeps the earliest of its snapshot and its dumps.
+# Something that couldn't be checked isn't sent at all: Gatus then keeps the
+# last real reading, and purrCafe shows that it is old.
+declare -A oldest=() absent=() unchecked=()
+seen() {  # seen <name> <epoch>
+  [[ -n "${oldest[$1]:-}" ]] && (( oldest[$1] <= $2 )) || oldest[$1]="$2"
+}
+
 # ── snapshots ────────────────────────────────────────────────────────────────
 restic_env
 if ! reach_repo 60; then
   stale+=("the repository ($REPO_HOST) unreachable: couldn't check any snapshot")
+  for node in "${file_nodes[@]}" "$NODE_NAME"; do unchecked[$node]=1; done
 else
   json="$("${RESTIC[@]}" --retry-lock 30m snapshots --json --latest 1 --group-by host,tags)" \
-    || { stale+=("restic snapshots failed"); json='[]'; }
+    || { stale+=("restic snapshots failed"); json='[]'
+         for node in "${file_nodes[@]}" "$NODE_NAME"; do unchecked[$node]=1; done; }
   # host<TAB>tag<TAB>epoch for the newest snapshot per host and tag.
   latest="$(python3 -c '
 import datetime, json, re, sys
@@ -80,7 +95,11 @@ for group in json.load(sys.stdin) or []:
     when="$(awk -F'\t' -v h="$1" -v t="$2" '$1 == h && $2 == t { print $3 }' <<< "$latest" | sort -n | tail -n1)"
     if [[ -z "$when" ]]; then
       stale+=("$1: no '$2' snapshot at all")
-    elif (( now - when > limit )); then
+      absent[$1]="no '$2' snapshot"
+      return 0
+    fi
+    seen "$1" "$when"
+    if (( now - when > limit )); then
       stale+=("$1: last '$2' snapshot $(age_h $((now - when)))h ago")
     else
       say "ok  $1 $2 ($(age_h $((now - when)))h)"
@@ -95,7 +114,11 @@ for node in "${dump_nodes[@]}"; do
   newest="$(find "$DUMP_DIR/$node" -type f ! -name '*.partial' -printf '%T@\n' 2>/dev/null | sort -n | tail -n1)" || newest=''
   if [[ -z "$newest" ]]; then
     stale+=("$node: no dumps in $DUMP_DIR/$node")
-  elif (( now - ${newest%.*} > limit )); then
+    absent[$node]="no database dumps"
+    continue
+  fi
+  seen "$node" "${newest%.*}"
+  if (( now - ${newest%.*} > limit )); then
     stale+=("$node: newest dump $(age_h $((now - ${newest%.*})))h old")
   else
     say "ok  $node dumps ($(age_h $((now - ${newest%.*})))h)"
@@ -105,6 +128,7 @@ done
 # ── Drive ────────────────────────────────────────────────────────────────────
 if [[ -f "$STATE/drive-sync.ok" ]]; then
   synced="$(stat -c %Y "$STATE/drive-sync.ok")"
+  seen drive "$synced"
   if (( now - synced > limit )); then
     stale+=("Drive: last good sync $(age_h $((now - synced)))h ago")
   else
@@ -112,7 +136,41 @@ if [[ -f "$STATE/drive-sync.ok" ]]; then
   fi
 else
   stale+=("Drive: never synced")
+  absent[drive]="never synced"
 fi
+
+# ── the readings, to Gatus ───────────────────────────────────────────────────
+# Gatus stamps a pushed result with its own clock and has no field for "when
+# the backup was made", so the backup's age travels as the result's duration:
+# time of the backup = timestamp - duration. No duration = there is no backup.
+report() {  # report <name>: one reading to sieve's gatus-api route
+  local name="$1" age domain token
+  local -a query
+  token="$(env_value GATUS_BACKUP_TOKEN restic)"; domain="$(env_value DOMAIN)"
+  is_placeholder "$token" && return 0
+  is_placeholder "$domain" && return 0
+  [[ -z "${unchecked[$name]:-}" ]] || return 0
+  if [[ -n "${absent[$name]:-}" ]]; then
+    query=(--data-urlencode success=false --data-urlencode "error=${absent[$name]}")
+  else
+    # Counted now, not from when the script started: restic may have waited on a lock.
+    age=$(( $(date +%s) - oldest[$name] )); (( age > 0 )) || age=1
+    query=(--data-urlencode "duration=${age}s")
+    if (( now - oldest[$name] > limit )); then
+      query+=(--data-urlencode success=false --data-urlencode "error=last backup $(age_h "$age")h ago")
+    else
+      query+=(--data-urlencode success=true)
+    fi
+  fi
+  # The parameters go in the URL (-G), as Gatus reads them. The token goes in on
+  # stdin, so it never shows in the process list.
+  curl -fsS -m 10 -o /dev/null -G -X POST "${query[@]}" -H @- \
+    "https://gatus-api.$domain/api/v1/endpoints/backup_${name,,}/external" \
+    <<< "Authorization: Bearer backup-$token" \
+    || warn "couldn't send $name's reading to Gatus; purrCafe keeps showing the last one"
+}
+for node in "${file_nodes[@]}"; do report "$node"; done
+report drive
 
 if [[ ${#stale[@]} -gt 0 ]]; then
   printf 'STALE %s\n' "${stale[@]}"

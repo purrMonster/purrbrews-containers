@@ -22,6 +22,7 @@ published image like any other.
 | Budget | Actual Budget, here | `http://actualbudget:5006` on `proxy`; read-only |
 | Inbox | each person's own IMAP mailbox | `CAFE_MAIL_IMAP_HOST`; each person connects their own in *Settings* |
 | Fleet | Gatus on sieve | `https://gatus-api.${DOMAIN}`, Basic auth through Authelia (like persianPerch) |
+| Backups | cellar's morning backup check, through Gatus | the same connection as Fleet; needs a release newer than 1.1.0 and [the token on cellar](../../backup/restic/README.md#the-readings-purrcafe-shows) |
 | Shortcuts | [`services.json`](services.json) | tracked; hostnames only, `admin: true` hides a tile from the household |
 
 Anything not filled in shows "set up" instead of a reading; the app starts with

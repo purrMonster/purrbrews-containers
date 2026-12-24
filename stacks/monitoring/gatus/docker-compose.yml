@@ -27,6 +27,7 @@ services:
       # Which parts of the fleet to watch (config.yaml, top of endpoints):
       # sieve's .env.local sets false for what isn't built yet.
       GATUS_WATCH_PERCOLATOR: ${GATUS_WATCH_PERCOLATOR:-true}
+      GATUS_BACKUP_TOKEN: ${GATUS_BACKUP_TOKEN:?run ./setup-secrets.sh}
       GATUS_WATCH_CELLAR: ${GATUS_WATCH_CELLAR:-true}
       GATUS_WATCH_MOCHAPOT: ${GATUS_WATCH_MOCHAPOT:-true}
       GATUS_WATCH_GRINDER: ${GATUS_WATCH_GRINDER:-true}
