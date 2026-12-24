@@ -252,12 +252,12 @@ satellite (owner, 2026-11-17); Home Assistant on cellar decides what to do.
 Written 2026-11-18 as `stacks/voice/`; the design and the steps are in
 [voice.md](voice.md).
 
-1. cellar's room first (proposed 2026-12-24, instead of sieve's: [voice.md](voice.md), "What the first room needs"): `host-setup.sh` for audio, then the three
+1. The PC Room first, on cellar (owner, 2026-12-24, instead of sieve's: [voice.md](voice.md), "What the first room needs"): `host-setup.sh` for audio, then the three
    apps, then the Wyoming and ESPHome integrations and a room assistant in HA
    ([voice.md](voice.md), "Bringing up a room").
 2. Measure: the speech-to-text time in HA's Assist debug view, written in the
    runbook. Over about two seconds, `tiny-int8` on that node.
-3. Then percolator, and sieve once its restarts are explained, the same way.
+3. Then sieve, once its restarts are explained, the same way. percolator shares the PC Room with cellar and needs none.
 
 **Done when** each room answers its wake word from its own speaker, and the
 speech-to-text times are in the runbook. **Way back:** `./compose.sh <app> down`

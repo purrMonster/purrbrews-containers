@@ -102,6 +102,17 @@ for _ in $(seq 1 20); do [[ -S "$run/pulse/native" ]] && break; sleep 0.5; done
 as_user pactl info >/dev/null || die "pactl can't talk to PipeWire."
 note "running; socket $run/pulse/native"
 
+# The devices show up a moment after the socket does, and until then they can't be made the default.
+wait_for() {  # wait_for <sinks|sources> <name>
+  local _
+  for _ in $(seq 1 20); do
+    as_user pactl list short "$1" | cut -f2 | grep -xF -- "$2" >/dev/null && return 0
+    sleep 0.5
+  done
+  return 0
+}
+[[ -z "$SINK" ]] || wait_for sinks "$SINK"
+[[ -z "$SOURCE" ]] || wait_for sources "$SOURCE"
 if [[ -n "$SINK" ]]; then as_user pactl set-default-sink "$SINK" || die "no sink '$SINK' (see --list)."; fi
 if [[ -n "$SOURCE" ]]; then as_user pactl set-default-source "$SOURCE" || die "no source '$SOURCE' (see --list)."; fi
 
