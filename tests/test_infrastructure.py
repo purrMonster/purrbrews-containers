@@ -655,6 +655,17 @@ class Firewall(unittest.TestCase):
         out = self.dry_run('percolator', "FORWARD_AUTH_CLIENTS=192.168.1.10\nMAIL_RELAY_CLIENTS='192.168.1.13'\n")
         self.assertNotIn('port 5000', out)
 
+    def test_luwaks_sentences_reach_luwak_on_grinder(self):
+        # Home Assistant's files can't read fleet.env, so the address is written out in them.
+        folder = app('homeassistant') / 'luwak-voice'
+        package = (folder / 'packages/luwak.yaml').read_text()
+        sentences = (folder / 'custom_sentences/en/luwak.yaml').read_text()
+        grinder = re.search(r'(?m)^GRINDER_LAN_IP=(\S+)$', (STACKS / 'fleet.env').read_text())[1]
+        self.assertIn(f'url: http://{grinder}:8791/v1/briefing/spoken', package)
+        self.assertIn('Authorization: !secret luwak_speak_authorization', package)
+        for intent in re.findall(r'(?m)^  (Luwak\w+):$', sentences):
+            self.assertRegex(package, rf'(?m)^  {intent}:$')
+
     def test_voice_answers_home_assistant_only(self):
         # Wyoming and the ESPHome API have no authentication: cellar (Home
         # Assistant) is the only address let in, on every voice node.
@@ -1229,6 +1240,23 @@ class FileAndDAVReplacement(unittest.TestCase):
         self.assertEqual(mapping['role_assignment']['oidc_role_mapper']['role_mapping'], [
             {'role_name': 'admin', 'claim_value': '${LLDAP_ADMIN_GROUP}'},
             {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'}])
+
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_the_chat_page_has_its_own_level_and_no_side_door(self):
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        chat = [i for i, r in enumerate(rules) if r.get('domain') == 'chat.${DOMAIN}']
+        everything = next(i for i, r in enumerate(rules) if r.get('domain') == '*.${DOMAIN}')
+        bots = next(i for i, r in enumerate(rules) if r['policy'] == 'deny')
+        self.assertEqual(len(chat), 1)
+        self.assertTrue(bots < chat[0] < everything, 'the first match wins')
+        self.assertEqual(rules[chat[0]]['policy'], '${CHAT_AUTH_POLICY}')
+        self.assertEqual(rules[chat[0]]['subject'], rules[everything]['subject'])
+        settings = (NODE_DIRS / 'percolator/local.env.example').read_text()
+        self.assertRegex(settings, r'(?m)^CHAT_AUTH_POLICY=one_factor$')
+        # A second factor on the page is no use if the LAN can open the app's own port.
+        ports = yaml.safe_load((app('openwebui') / 'docker-compose.yml').read_text())['services']['openwebui']['ports']
+        self.assertEqual(ports, ['127.0.0.1:8081:8080'])
 
     def test_raw_http_health_checks_speak_http_1_1(self):
         # Chrome's DevTools server rejects HTTP/1.0, so a raw 1.0 probe marks a

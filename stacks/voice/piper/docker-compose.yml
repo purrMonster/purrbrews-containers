@@ -32,6 +32,10 @@ services:
       - ${DATA_DIR:?}/piper:/data
     ports:
       - "10200:10200"
+    # Kept small for the machine's other jobs, as in whisper's file.
+    cpus: 1
+    cpu_shares: 256
+    mem_limit: 512m
     security_opt: [no-new-privileges:true]
     # No healthcheck here: the image has its own
     # (python3 -m wyoming_piper.health_check, from its Dockerfile).

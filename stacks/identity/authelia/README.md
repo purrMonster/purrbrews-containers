@@ -22,8 +22,69 @@ Traefik dashboard here, and the admin UIs on other nodes. Accounts come from LLD
   so without it the household catch-all would let everyone in.
 - **Pages behind ForwardAuth** that aren't on that list (Homepage): admins + household.
 - **Level:** `AUTH_POLICY` in `.env.local`, `one_factor` to start. After every
-  household member has enrolled a second factor, set it to `two_factor`, render, and
+  household member has enrolled a second factor (possible once the chat page asks for one), set it to `two_factor`, render, and
   recreate Authelia. Switching earlier locks out whoever hasn't enrolled.
+- **The chat page has a level of its own:** `CHAT_AUTH_POLICY`, for `chat.${DOMAIN}` alone. See Two-factor below.
+
+## Two-factor
+
+Two steps, days or months apart if you like. The first asks for a code on the chat page only, because luwak can answer
+from private notes there. Everything else keeps working with a password, so a mistake costs you the chat and nothing more.
+
+### 1. The chat page
+
+Keep an SSH session to percolator open until the end: SSH uses your key, not Authelia, and it is the way back.
+
+1. **Get the new setting** on percolator, at a reviewed commit, as `barista` in `/opt/purrbrews/nodes/percolator`:
+
+   ```bash
+   ./setup-secrets.sh                      # adds CHAT_AUTH_POLICY=one_factor and renders: nothing changes yet
+   grep _POLICY .env.local                 # AUTH_POLICY=one_factor, CHAT_AUTH_POLICY=one_factor
+   ```
+
+2. **Switch it, and check the file before Authelia reads it:**
+
+   ```bash
+   sed -i 's/^CHAT_AUTH_POLICY=.*/CHAT_AUTH_POLICY=two_factor/' .env.local
+   ./render-configs.sh                     # must end with "0 failure(s)"
+   A=/opt/purrbrews/stacks/identity/authelia
+   sudo docker run --rm -v $A/config/configuration.yml:/c.yml:ro -v /srv/data/mail-relay/tls-public:/config/certs:ro \
+     authelia/authelia:4.39.28 authelia config validate --config /c.yml && echo GOOD
+   ```
+
+   Go on only after `GOOD` (its warnings about `audience` aren't new). Otherwise nothing has changed yet: use the way back.
+
+   ```bash
+   ./compose.sh authelia up -d --force-recreate --wait     # ends with "Healthy", in about 20 seconds
+   sudo docker logs authelia 2>&1 | grep "Startup complete"
+   ```
+
+3. **Enrol your phone.** Open `https://chat.${DOMAIN}` in a private window and sign in: Authelia asks for a second factor and offers
+   *Register device*. Choose One-Time Password → *Add*, type the code from the mail, scan the QR code, type a code from the app.
+   It ends on "Successfully added", not on the chat page. Enrolling can't come before step 2: Authelia hides it until some page asks for it.
+   **No mail?** On percolator, with your own login name. It prints a link that holds the secret, so clear the screen after:
+
+   ```bash
+   sudo docker exec authelia authelia storage user totp generate <login> --config /config/configuration.yml
+   ```
+
+   Put its `secret=` part into the authenticator app by hand (time-based, 6 digits).
+4. **Look, in a new private window:** `https://homepage.${DOMAIN}` opens with the password alone. `https://chat.${DOMAIN}` also asks
+   for the code, and opens after it. Anyone else in the house who uses the chat enrols the same way.
+
+**The way back**, from the open SSH session. It takes under a minute, and enrolled phones stay enrolled:
+
+```bash
+sed -i 's/^CHAT_AUTH_POLICY=.*/CHAT_AUTH_POLICY=one_factor/' .env.local
+./render-configs.sh && ./compose.sh authelia up -d --force-recreate --wait
+```
+
+**Lost phone:** `sudo docker exec authelia authelia storage user totp delete <login> --config /config/configuration.yml`, then enrol again.
+
+### 2. Everything else
+
+`AUTH_POLICY=two_factor`, the same way. It covers every page and every app's Authelia sign-in, for everyone, so first check
+that each person in the house can open the chat page with a code. The bots, the LLM and Gatus API accounts and the wall screen keep their password-only rules.
 
 ## OIDC clients
 
@@ -76,7 +137,8 @@ sudo docker logs -f authelia
       gives `200`, and from a LAN laptop the same command times out.
 - [ ] From a LAN laptop, `https://pihole.${DOMAIN}` redirects to Authelia and opens
       after signing in as an admin.
-- [ ] Enrol a second factor (*Settings → Two-Factor Authentication*). The
+- [ ] Enrol a second factor (*Settings → Two-Factor Authentication*; it stays hidden until some
+      page asks for one, see Two-factor). The
       confirmation code is mailed to the user's LLDAP email through the mail relay
       (`../mail-relay`), from `Authelia <purrBrews@${DOMAIN}>`.
 - [ ] *Reset password* on the login page sends a mail; with the relay stopped,

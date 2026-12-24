@@ -1,6 +1,7 @@
 # Rendered by the node's ./render-configs.sh — edit the .template.
 #
-# Policy: ${AUTH_POLICY} for human access and OIDC (.env.local AUTH_POLICY).
+# Policy: ${AUTH_POLICY} for human access and OIDC (.env.local AUTH_POLICY), and
+# ${CHAT_AUTH_POLICY} for chat.${DOMAIN} alone (CHAT_AUTH_POLICY).
 # The LLM, OpenCloud and persianPerch (Gatus's API) service accounts use explicit one_factor rules.
 # OpenCloud bot accounts are denied access to other ForwardAuth/OIDC apps.
 # Move human access to two-factor after everyone has enrolled.
@@ -125,6 +126,12 @@ access_control:
     - domain: 'cafe.${DOMAIN}'
       subject: ['group:${CAFE_WALL_GROUP}']
       policy: one_factor
+    # Open WebUI, where luwak can answer from the owner's private notes. A level of its own
+    # (CHAT_AUTH_POLICY), so this one page can ask for a second factor before the rest does. Must
+    # stay above the catch-all; whoever isn't in these groups falls through to default_policy.
+    - domain: 'chat.${DOMAIN}'
+      subject: ['group:${LLDAP_ADMIN_GROUP}', 'group:${LLDAP_HOUSEHOLD_GROUP}']
+      policy: ${CHAT_AUTH_POLICY}
     - domain: '*.${DOMAIN}'
       subject: ['group:${LLDAP_ADMIN_GROUP}', 'group:${LLDAP_HOUSEHOLD_GROUP}']
       policy: ${AUTH_POLICY}

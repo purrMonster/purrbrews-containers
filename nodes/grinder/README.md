@@ -30,7 +30,7 @@ mail through its relay.
 | [Paperless-ngx](../../stacks/apps/paperless/) | `paperless.${DOMAIN}` (no direct port) | Scanned documents; Authelia OIDC and a local admin |
 | [Forgejo](../../stacks/apps/forgejo/) | `git.${DOMAIN}` (no direct port, never public; optional app) | The meowmery vault: private notes in Git |
 | [meowmery](../../stacks/apps/meowmery/) | `meowmery.${DOMAIN}` (no direct port, never public; optional app) | Voice memos, files and text into that vault |
-| Open WebUI | `chat.${DOMAIN}`, or `:8081` | Chat with the cloud model through LiteLLM |
+| Open WebUI | `chat.${DOMAIN}`; `:8081` on the node itself only | Chat with the cloud model through LiteLLM |
 | [luwak](../../stacks/ai/luwak/README.md) | none; in Open WebUI, `:8791` for Gatus and Home Assistant only (optional app) | Answers from the owner's notes, with a link to each |
 | [pourOver](../../stacks/automation/pourover/README.md) | none; `:8790` for Gatus only (optional app) | Text in meowGram, a well-filed task in Vikunja |
 | Traefik | — | HTTPS for all of the above, behind Authelia |
@@ -78,7 +78,7 @@ n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
 
 - **Backdoor ports and the firewall.** These ports are published by Docker, so the
   UFW rules (each app's `firewall` file) are `route` rules, and those match the
-  **container** port after Docker's DNAT: Open WebUI's rule says 8080, not 8081.
+  **container** port after Docker's DNAT, not the published one.
   They only started to matter once ufw-docker was installed with
   `--docker-subnets` (see `stacks/README.md`); before that the LAN got through
   regardless.
@@ -116,5 +116,7 @@ n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
   own Traefik and Authelia. That needs machine-to-machine auth that keeps Authelia
   in front; nothing exists yet, and there's no bypass on purpose.
 - **Unpinned images:** n8n (`latest`), Open WebUI (`main`).
-- **Never turn on trusted-header SSO in Open WebUI** while `:8081` is published: any
-  LAN client could forge the header.
+- **Never turn on trusted-header SSO in Open WebUI** while `:8081` is published on the node:
+  anything running there could forge the header.
+- **Open WebUI without Authelia:** `ssh -L 8081:127.0.0.1:8081 barista@<grinder>`, then `http://localhost:8081`. The port
+  isn't open to the LAN, or it would be a way round the second factor on `chat.${DOMAIN}`.
