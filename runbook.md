@@ -168,8 +168,11 @@ briefing over the proxy network by container name, a dump restores on an empty d
 `claude/assistant-access`, which contains PR 5). This stack ran an image of that code on a Mac, with Docker volumes
 instead of the node's folders and other container names: `/mcp`, `/api/v1` and the briefing answered. `main` was merged in the same day.
 
-**Where we stopped / next step.** The image's digest, which exists once tabbyTally's `v0.1.0` is tagged. Then merge, and
-follow the stack's README.
+**Later that day.** The stack was merged before the digest was in, so the pin tests failed on `main`; the digest is in now, read from the
+registry and the same as in the release's notes. A build of the `v0.1.0` source ran from this file with made-up data: luwak's code read
+the briefing, its key got 401 elsewhere, and a dump restored. The published image itself couldn't be pulled in the sandbox.
+
+**Where we stopped / next step.** Follow the stack's README on grinder.
 
 — Claude
 
