@@ -15,7 +15,7 @@
 # curl on this node.
 services:
   luwak:
-    image: ghcr.io/purrmonster/luwak:0.2.1@sha256:bd06dad36b5c102e9c52f08ad4717a03996a712e137aebfd5cb87d061bb51295
+    image: ghcr.io/purrmonster/luwak:0.2.2@sha256:ffba00f2125f4626e690eb140ab2ae53c34febfca153c9cb21255054bad7a00d
     container_name: luwak
     restart: unless-stopped
     read_only: true
