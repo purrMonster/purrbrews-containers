@@ -45,7 +45,7 @@ node, and the `https` address doesn't work from a container here, because the fi
 ## Is it working?
 
 - [ ] `https://tabbytally.${DOMAIN}` shows the sign-in page, and from mobile data with Tailscale off it doesn't open.
-- [ ] Settings, Mailboxes says "Read at" with a time in the last few minutes.
+- [ ] Settings, Mailboxes shows "Latest" beside each mailbox, with a time in the last few minutes.
 - [ ] From luwak's container the key gets 200 on `/api/briefing` and 401 on `/api/entries`:
 
       sudo docker exec luwak python -c "import os,httpx; k={'Authorization':'Bearer '+os.environ['LUWAK_TALLY_KEY']}; print([httpx.get('http://tabbytally:8790/api/'+p,headers=k).status_code for p in ('briefing','entries?month=2026-12')])"
@@ -63,10 +63,33 @@ sudo cat /srv/dumps/grinder/tabbytally/tabbytally.pgdump | sudo docker exec -i t
 ./compose.sh tabbytally up -d --wait
 ```
 
+## Updating
+
+An older image doesn't start on a newer database, so keep a copy from just before. The nightly dump is overwritten every
+night, so it goes elsewhere. In `/opt/purrbrews/nodes/grinder`, before taking the new commit:
+
+```bash
+./compose.sh tabbytally stop web worker reader
+sudo ./backup.sh dump
+sudo cp /srv/dumps/grinder/tabbytally/tabbytally.pgdump /root/tabbytally-before-update.pgdump
+```
+
+Then, on the reviewed commit, `./compose.sh tabbytally up -d --wait`.
+
 ## The way back
 
-`./compose.sh tabbytally down`, before going back to a commit without this app. An older image doesn't start on a newer
-database, so undoing an update needs the dump from before it.
+To undo an update, go back to the commit before it, then put that copy into a new, empty database. What was recorded since
+the copy is lost; the emails are read again.
+
+```bash
+./compose.sh tabbytally stop web worker reader
+sudo docker exec tabbytally-postgres dropdb -U postgres --force tabbytally
+sudo docker exec tabbytally-postgres createdb -U postgres tabbytally
+sudo cat /root/tabbytally-before-update.pgdump | sudo docker exec -i tabbytally-postgres pg_restore -U postgres -d tabbytally --exit-on-error
+./compose.sh tabbytally up -d --wait
+```
+
+To remove the app, `./compose.sh tabbytally down` before going back to a commit without it.
 
 ## Things worth knowing
 
