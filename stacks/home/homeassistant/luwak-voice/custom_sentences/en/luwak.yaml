@@ -1,0 +1,53 @@
+# Sentences that Home Assistant's own English doesn't have, or gets wrong for Tingu.
+# Installed as /config/custom_sentences/en/luwak.yaml by ../../install.sh; change it in the repo, not there.
+# Lights, timers and the rest are Home Assistant's own sentences and need nothing here.
+language: en
+intents:
+  LuwakBriefing:
+    data:
+      - sentences:
+          - "brief me [please]"
+          - "[(give me|read [me]|tell me|what is|what's)] [(the|my|today's)] briefing [please]"
+          - "what matters today"
+  LuwakCleanRoom:
+    data:
+      - sentences:
+          - "(clean|vacuum) [up] [the] {tingu_room} [please]"
+          - "(tell|ask|send|get) <tingu> to (clean|vacuum) [the] {tingu_room}"
+          - "(clean|vacuum) [the] {tingu_room} with <tingu>"
+  HassVacuumReturnToBase:
+    data:
+      - sentences:
+          - "(dock|stop) <tingu>"
+          - "(send|tell) <tingu> [to] [go] [back] (home|to [(the|its)] (dock|base))"
+        slots:
+          name: Tingu
+  HassVacuumStart:
+    data:
+      - sentences:
+          - "start (cleaning|vacuuming|[the] vacuum [cleaner])"
+          - "(clean|vacuum) [the] (house|home|flat|whole house|whole flat)"
+        slots:
+          name: Tingu
+lists:
+  # The names script.tingu_clean_room expects.
+  tingu_room:
+    values:
+      - in: "(living room|lounge)"
+        out: living_room
+      - in: "dining room"
+        out: dining_room
+      - in: "kitchen"
+        out: kitchen
+      - in: "(foyer|entrance)"
+        out: foyer
+      - in: "corridor"
+        out: corridor
+      - in: "bedroom"
+        out: bedroom
+      - in: "(PC room|P C room|bedroom (2|two))"
+        out: pc_room
+      - in: "balcony"
+        out: balcony
+expansion_rules:
+  tingu: "(Tingu|[the] (vacuum|vacuum cleaner|robot))"
