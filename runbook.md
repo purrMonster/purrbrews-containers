@@ -143,6 +143,30 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-23 — luwak on grinder, public half
+
+**What.** A new optional app, `stacks/ai/luwak`: a personal assistant inside Open WebUI that answers from the public
+purrMonster repos and links each answer to its note. Pins image 0.2.0. Also its Gatus check.
+
+**Why.** The owner's luwak v0 (hard stop 2026-12-31) runs on grinder, next to Open WebUI and the embedding worker (owner, 2026-12-23).
+
+**Choices.**
+- Private notes are off: their Venice and vault settings are here but blank. The owner wants Authelia's two-factor first.
+- No route of its own. Port 8791 is open to sieve for Gatus, and to cellar so that Home Assistant can speak the briefing. Chat needs luwak's key and the owner's Open WebUI account.
+- No backup: the repo copies and the search index are made again from GitHub.
+- Claude is reached with the owner's own plan token, so nobody else may use it.
+- The settings for the house, the briefing and email are here already, all optional.
+
+**Evidence.** The stack ran in a sandbox with made-up settings and a local build of luwak: healthy, all seven repos indexed
+(2,156 passages), about 104 MB, the right notes found for "Which node runs Vaultwarden?", another account refused.
+Fleet tests: 114 passed, 12 skipped, 1 failed (`test_repo_node_folders_hosts_as_root`, which fails on `main` there too).
+
+**Not checked.** The published image itself, a real answer from Claude, the embedding worker, and the Open WebUI connection.
+
+**Undo.** `./compose.sh luwak down`, remove the connection in Open WebUI, then revert. `/srv/data/luwak` can be deleted.
+
+**Where we stopped / next step.** "Before the first up" in the stack's README.
+
 ## 2026-12-23 — meowmery on grinder
 
 **What.** A new optional app, `stacks/apps/meowmery`, at `meowmery.${DOMAIN}`: voice memos, files and text become notes in

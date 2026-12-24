@@ -1,0 +1,69 @@
+# luwak: a personal assistant that answers from its owner's notes, inside Open WebUI (chat.${DOMAIN}).
+# Source and docs: https://github.com/purrMonster/luwak
+#
+# Image: luwak's release, published by its GitHub Actions from a v* tag and pinned here by tag and
+# digest (the release's job summary prints this line).
+#
+# Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
+#
+# Two halves. Public repos are answered by Claude. The owner's vault is answered by a Venice private
+# model, never by Claude, and that half is off while LUWAK_VENICE_KEY or LUWAK_VENICE_MODEL is blank.
+# They stay blank until chat.${DOMAIN} asks for a second factor (owner; ./README.md).
+#
+# Ways in: Open WebUI over the proxy network, with LUWAK_API_KEY and the owner's address in a
+# header. The published port is for Gatus on sieve, Home Assistant on cellar (`./firewall`) and a
+# curl on this node.
+services:
+  luwak:
+    image: ghcr.io/purrmonster/luwak:0.2.0@sha256:88832f665bf5695b1db18ca7ebb4eb834c937892ebbe5c4b306767de83965c3d
+    container_name: luwak
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Idle it needs about 100 MB; each question also starts Claude Code, one at a time.
+    mem_limit: 1g
+    ports:
+      - "8791:8000"
+    environment:
+      TZ: ${TZ}
+      LUWAK_API_KEY: ${LUWAK_API_KEY}
+      LUWAK_OWNERS: ${LUWAK_OWNERS}
+      LUWAK_SOURCES: /config/sources.yaml
+      # Without the embedding worker luwak still searches, by words only.
+      LUWAK_EMBED_URL: http://embedding-worker:8000
+      LUWAK_CLAUDE_MODEL: ${LUWAK_CLAUDE_MODEL}
+      LUWAK_CLAUDE_DAILY: ${LUWAK_CLAUDE_DAILY}
+      CLAUDE_CODE_OAUTH_TOKEN: ${LUWAK_CLAUDE_TOKEN}
+      # Each part below stays off while its token or password is blank.
+      LUWAK_HASS_URL: https://homeassistant.${DOMAIN}
+      LUWAK_HASS_TOKEN: ${LUWAK_HASS_TOKEN}
+      LUWAK_VIKUNJA_URL: https://vikunja.${DOMAIN}
+      LUWAK_VIKUNJA_TOKEN: ${LUWAK_VIKUNJA_TOKEN}
+      LUWAK_NTFY_URL: https://ntfy.${DOMAIN}
+      LUWAK_NTFY_TOKEN: ${LUWAK_NTFY_TOKEN}
+      # Opens the spoken briefing (counts only) and nothing else, for Home Assistant on cellar.
+      LUWAK_SPEAK_KEY: ${LUWAK_SPEAK_KEY}
+      LUWAK_MAIL_HOST: ${LUWAK_MAIL_HOST}
+      LUWAK_MAIL_USER: ${LUWAK_MAIL_USER}
+      LUWAK_MAIL_PASSWORD: ${LUWAK_MAIL_PASSWORD}
+      LUWAK_MAIL_SENDERS: ${LUWAK_MAIL_SENDERS}
+      # tabbyTally on this node, by container name: this node's firewall keeps containers off its own Traefik.
+      LUWAK_TALLY_URL: http://tabbytally:8790
+      LUWAK_TALLY_KEY: ${LUWAK_TALLY_KEY}
+      # The private half. luwak hands none of these to Claude Code.
+      LUWAK_VENICE_KEY: ${LUWAK_VENICE_KEY:-}
+      LUWAK_VENICE_MODEL: ${LUWAK_VENICE_MODEL:-}
+      LUWAK_VENICE_DAILY: ${LUWAK_VENICE_DAILY:-100}
+      VAULT_TOKEN: ${LUWAK_VAULT_TOKEN:-}
+    volumes:
+      - ${DATA_DIR:?}/luwak:/data
+      - ./config/sources.yaml:/config/sources.yaml:ro
+
+networks:
+  default:
+    name: proxy
+    external: true

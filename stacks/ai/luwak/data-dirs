@@ -1,0 +1,2 @@
+# <path under DATA_DIR> <uid>:<gid> [mode]. luwak's image runs as the fixed user 10001 (its Dockerfile).
+luwak 10001:10001 750

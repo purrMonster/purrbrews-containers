@@ -48,7 +48,7 @@ but have settings or templates (`restic` on every node, `kiosk` on mochaPot).
 | `apps` | vaultwarden, opencloud, radicale, immich, paperless, mealie, vikunja, meowgram, actualbudget, freshrss, homepage, purrcafe, karakeep, fittrackee, traccar, forgejo, meowmery |
 | `home` | homeassistant, musicassistant, esphome, kiosk |
 | `automation` | n8n, postgres-vector, embedding-worker, pourover |
-| `ai` | litellm (the door to a cloud model), openwebui, immich-ml |
+| `ai` | litellm (the door to a cloud model), openwebui, luwak, immich-ml |
 | `monitoring` | gatus, ntfy, speedtest-tracker |
 | `fleet-management` | komodo, komodo-periphery, scrutiny, scrutiny-collector, persian-perch |
 | `backup` | restic, smb, nfs |
