@@ -202,7 +202,7 @@ Separately: why sieve restarts, and mochaPot's resolver (owner).
 ## 2026-12-23 — luwak on grinder, public half
 
 **What.** A new optional app, `stacks/ai/luwak`: a personal assistant inside Open WebUI that answers from the public
-purrMonster repos and links each answer to its note. Pins image 0.2.0. Also its Gatus check.
+purrMonster repos and links each answer to its note. Pinned image 0.2.0; 0.2.1 since 2026-12-24 (follow-ups after a house command). Also its Gatus check.
 
 **Why.** The owner's luwak v0 (hard stop 2026-12-31) runs on grinder, next to Open WebUI and the embedding worker (owner, 2026-12-23).
 
