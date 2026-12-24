@@ -10,8 +10,8 @@ sleeps or games, and its database is in percolator's nightly dumps.
 | Images | `ghcr.io/purrmonster/meowgram-server` and `meowgram-web`, built by meowGram's release workflow from a version tag; `postgres:18.6`. meowGram's own compose builds from source, for its testing only |
 | URL | `https://meow.${DOMAIN}` (web app; `/api`, `/ws`, `/healthz` go to the backend) |
 | Sign-in | Authelia OIDC, public client `meowgram` (PKCE), `household` policy. No ForwardAuth |
-| Data | `/srv/data/meowgram/postgres` (dumped nightly, `backup`), `/srv/data/meowgram/secrets` (push key, optional) |
-| Secrets | `MEOWGRAM_DB_PASSWORD` (generated); the Firebase service account, if push is wanted |
+| Data | `/srv/data/meowgram/postgres` (dumped nightly, `backup`), `/srv/data/meowgram/secrets` (Firebase, Immich and ntfy keys, all optional; in the backup) |
+| Secrets | `MEOWGRAM_DB_PASSWORD` (generated); the Firebase service account, the Immich key and the ntfy topic key, each only if its feature is wanted |
 | Published ports | none: Traefik only |
 
 ## Sign-in
@@ -109,6 +109,39 @@ Turning bots on is its own change: an LLDAP reader account and a bot group
 `secrets/`, the `BOT_LDAP_*` settings and `BOT_TRUSTED_PROXY_CIDRS` (the `proxy`
 network), Traefik passing `Authorization` on `/api` (it does by default). Once a
 bot message exists, the keep-data rollback to 1.x is gone for good.
+
+### 3.0.0 (v3): groups, photos, iPhone alerts
+
+Private groups come with the image. Photos and alerts are off until switched on
+here. Order and checks: meowGram's `docs/releases/release-3/rollout.md`.
+
+**Take the dump above first.** 3.0.0 moves the database from schema 6 to 10. Until
+someone writes in a group, meowGram's `deploy/scripts/return_to_2.0.0.sql` can take
+it back with every message kept. After that, only the dump can.
+
+**Alerts** go through the hosted ntfy.sh, which sees only "New message" and a random
+topic per person. Make the key once; replacing it means everyone subscribes again:
+
+```bash
+openssl rand -hex 32 | sudo install -o 10001 -g "$(id -g)" -m 440 /dev/stdin /srv/data/meowgram/secrets/ntfy-topic-key
+# .env.local: MEOWGRAM_NTFY_ENABLED=true
+./compose.sh meowgram up -d --wait
+```
+
+**Photos and videos.** In Immich, make an ordinary account for meowGram (a cat-breed
+name, owner picks) and an API key with only `asset.upload`, `asset.read`,
+`asset.view`, `asset.download` and `user.read`. Then, on percolator:
+
+```bash
+read -rs KEY && printf %s "$KEY" | sudo install -o 10001 -g "$(id -g)" -m 440 /dev/stdin /srv/data/meowgram/secrets/immich-api-key; unset KEY
+# .env.local: MEOWGRAM_MEDIA_ENABLED=true
+./compose.sh meowgram up -d --wait
+```
+
+The photos are in grinder's Immich and its backup, not in this app's dump.
+
+**Way back** for either: set it to `false` and run `up -d` again. Messages stay;
+photos show again when it's back on.
 
 ## Gotchas
 
