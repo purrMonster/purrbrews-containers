@@ -146,7 +146,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 ## 2026-12-23 — luwak on grinder, public half
 
 **What.** A new optional app, `stacks/ai/luwak`: a personal assistant inside Open WebUI that answers from the public
-purrMonster repos and links each answer to its note. Pins its first image, 0.1.0. Also its Gatus check.
+purrMonster repos and links each answer to its note. Pins image 0.2.0. Also its Gatus check.
 
 **Why.** The owner's luwak v0 (hard stop 2026-12-31) runs on grinder, next to Open WebUI and the embedding worker (owner, 2026-12-23).
 
@@ -155,7 +155,7 @@ purrMonster repos and links each answer to its note. Pins its first image, 0.1.0
 - No route of its own. Port 8791 is open to sieve for Gatus, and to cellar so that Home Assistant can speak the briefing. Chat needs luwak's key and the owner's Open WebUI account.
 - No backup: the repo copies and the search index are made again from GitHub.
 - Claude is reached with the owner's own plan token, so nobody else may use it.
-- The settings for the house, the briefing and email are here already, all optional. Image 0.1.0 ignores them.
+- The settings for the house, the briefing and email are here already, all optional.
 
 **Evidence.** The stack ran in a sandbox with made-up settings and a local build of luwak: healthy, all seven repos indexed
 (2,156 passages), about 104 MB, the right notes found for "Which node runs Vaultwarden?", another account refused.
