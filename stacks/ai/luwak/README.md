@@ -20,17 +20,17 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 1. **The image.** If the package is private, `sudo docker login ghcr.io` on grinder with a token that can only read packages.
 2. **Claude.** On your own computer run `claude setup-token` and keep the result for the setup questions. It uses your
    plan, so luwak answers one Open WebUI account only.
-3. **Your Open WebUI email**, exactly as that account has it.
+3. **Your Open WebUI email.** Open WebUI signs in with Authelia, so it is your email in LLDAP.
 
-4. **Later, for the house and the briefing** (from image 0.2.0). Leave these blank until you have them; a blank one is
-   simply off. A blank answer counts as answered: to fill one in later, delete its line from `secrets.env.local` in this
-   folder, then run `./setup-secrets.sh` and `./compose.sh luwak up -d --wait`. What to make in each service: [luwak's list](https://github.com/purrMonster/luwak/blob/main/docs/INTEGRATIONS.md).
+4. **For the house and the briefing**. Press Enter for each one you don't have yet; that part is then off.
+   What to make in each service: [luwak's list](https://github.com/purrMonster/luwak/blob/main/docs/INTEGRATIONS.md).
 
    | Question | From |
    |---|---|
    | `LUWAK_HASS_TOKEN` | a non-admin Home Assistant user made for luwak (section 1) |
    | `LUWAK_VIKUNJA_TOKEN` | a Vikunja token that can only read tasks (section 2) |
    | `LUWAK_NTFY_TOKEN` | luwak's write-only ntfy user (section 3) |
+   | `LUWAK_TALLY_KEY` | tabbyTally's `people.sh briefing-key`, once tabbyTally runs here (section 9) |
    | `LUWAK_MAIL_*` | your IMAP server, user name, an app password, and the senders that matter (section 10) |
 
 ## Bring-up
@@ -40,6 +40,16 @@ As `barista` in `/opt/purrbrews/nodes/grinder`, on a reviewed commit:
 ```bash
 ./setup-secrets.sh                 # asks luwak's questions; Enter skips the optional ones
 sudo ./firewall.sh                 # the two rules for port 8791
+./compose.sh luwak up -d --wait
+```
+
+### Add a login later
+
+Setup doesn't ask again for what you skipped. As `barista` in `/opt/purrbrews/nodes/grinder`, the first line makes it ask for all of luwak's empty ones:
+
+```bash
+sed -i -E "/^LUWAK_[A-Z_]+=('')?$/d" /opt/purrbrews/stacks/ai/luwak/secrets.env.local
+./setup-secrets.sh
 ./compose.sh luwak up -d --wait
 ```
 
@@ -57,8 +67,8 @@ those another model: they send it the chat, and LiteLLM's model is in the cloud.
 
 ## Private notes
 
-`luwak-private` answers from the vault in Forgejo, through a Venice model that Venice lists as private. Needs a luwak image with
-the private-notes changes. In this order:
+`luwak-private` answers from the vault in Forgejo, through a Venice model that Venice lists as private.
+In this order:
 
 1. **Two-factor on the chat page:** [Authelia's README](../../identity/authelia/README.md) → Two-factor, step 1. Then
    `./compose.sh openwebui up -d`, which closes the chat's own port to the LAN.
@@ -71,14 +81,8 @@ the private-notes changes. In this order:
    curl -s 'https://api.venice.ai/api/v1/models?type=text' | jq -r '.data[] | select(.model_spec.privacy == "private") | .id'
    ```
 
-5. **Fill them in**, as `barista` in `/opt/purrbrews/nodes/grinder`. The first line removes the blank answers so setup asks again:
-
-   ```bash
-   sed -i -E "/^LUWAK_(VENICE_KEY|VENICE_MODEL|VAULT_TOKEN)=('')?$/d" /opt/purrbrews/stacks/ai/luwak/secrets.env.local
-   ./setup-secrets.sh
-   ./compose.sh luwak up -d --wait
-   sudo docker logs luwak --tail 20       # "indexed vault: … passages"
-   ```
+5. **Fill them in** with the commands under Add a login later. Then `sudo docker logs luwak --tail 20` shows
+   "indexed vault: … passages".
 
 - [ ] `luwak-private` is in the model list. A question about a note gets an answer that names it.
 - [ ] The same question to `luwak-public` doesn't.
@@ -91,7 +95,7 @@ vault and its index. Answers already given stay in Open WebUI's chats and their 
 ## Is it working?
 
 ```bash
-curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.1.0"}
+curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.2.1"}
 sudo docker logs luwak --tail 20
 ```
 

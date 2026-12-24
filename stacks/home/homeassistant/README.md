@@ -92,6 +92,10 @@ is a stopgap: 2026.11.2's Ecovacs integration logging in the way the current
 app does (DeebotUniverse/client.py#1920), as a custom integration, with an
 install script. Remove it once a release includes the fix.
 
+## luwak by voice
+
+"Brief me" and "clean the kitchen" come from [`luwak-voice/`](luwak-voice/README.md): two files and an install script.
+
 ## Gotcha
 
 Docker copies the host's `/etc/resolv.conf` into a container once, when it's

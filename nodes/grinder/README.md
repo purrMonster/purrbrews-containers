@@ -71,7 +71,7 @@ n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
 | App | What to do |
 |---|---|
 | n8n | Create the owner account. |
-| Open WebUI | The first account made becomes the admin. |
+| Open WebUI | Accounts come from Authelia (`stacks/ai/openwebui`, the compose file). The first person to sign in becomes the admin, so the owner goes first. |
 | Immich, OpenCloud, Paperless | Each README's *First run*: sign in through Authelia; Immich's first account is its admin. |
 | embedding-worker | `sudo docker exec embedding-worker curl -s localhost:8000/health` |
 

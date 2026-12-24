@@ -72,5 +72,8 @@ database, so undoing an update needs the dump from before it.
 
 - **Sign in with Authelia** is built into the app and off here. It needs a client in Authelia's config and a secret; how is in
   the app's `ledger/README.md`.
+- **Assistants** can read a person's ledger at `https://tabbytally.${DOMAIN}/mcp` with a key from Settings, Assistants. Read
+  only, and only from the LAN or the tailnet. What an assistant reads goes to the company that runs its model. Authelia in
+  front of this host would turn those keys away.
 - **The app's own `backup.sh` and `people.sh`** aren't used here. The node's backup makes the copies, so the app says where
   to look instead of checking them.

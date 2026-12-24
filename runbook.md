@@ -135,7 +135,8 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 **Phases 9 to 11**
 
 - [x] W4: voice written (`stacks/voice/`, docs/voice.md; 2026-11-18 entry). Compose files render and the firewall lets in mochaPot alone (tests); not run on a machine
-- [ ] Voice, phase 9: sieve's room end to end (`host-setup.sh`, the three apps, the HA integrations and the room's assistant), the speech-to-text times written here, then percolator and cellar (owner)
+- [ ] sieve: its 8 unclean restarts from 12 to 19 December explained, before anything new runs on it (seen in a read-only check, 2026-12-23)
+- [ ] Voice, phase 9: cellar's room end to end (proposed 2026-12-24, was sieve's) (`host-setup.sh`, the three apps, the HA integrations and the room's assistant), the speech-to-text times written here, then percolator and sieve (owner)
 - [x] W5: the payload's `tailnet` step, and the Remote Desktop grant out of `tailscale/policy.hujson` (2026-11-18 entry). Tested against stand-in commands; not run on a machine
 - [ ] Tailnet, phase 10: the policy pasted and split DNS set in the admin console, then each node `--only tailnet`, americano and the phone; the checks in tailscale/README.md, "Is it working?" (owner)
 - [ ] Cloudflare tunnel routes in one pass; then the visitor-address check
@@ -163,15 +164,74 @@ briefing over the proxy network by container name, a dump restores on an empty d
 
 **How to undo.** `./compose.sh tabbytally down` on grinder, then revert.
 
+**Also on 24 December.** 0.1.0 gained a read-only MCP server and API for assistants (tabbyTally branch
+`claude/assistant-access`, which contains PR 5). This stack ran an image of that code on a Mac, with Docker volumes
+instead of the node's folders and other container names: `/mcp`, `/api/v1` and the briefing answered. `main` was merged in the same day.
+
 **Where we stopped / next step.** The image's digest, which exists once tabbyTally's `v0.1.0` is tagged. Then merge, and
 follow the stack's README.
 
 — Claude
 
+## 2026-12-24 — Open WebUI signs in with Authelia
+
+**What.** Open WebUI's accounts come from Authelia (client `openwebui`), and its own passwords and sign-up are off. LLDAP admins are
+admins there, household members are ordinary users.
+
+**Why.** The owner didn't remember making the account it had, and asked to delete its data and use Authelia instead.
+
+**Choices.**
+- OpenID Connect, not the login header Authelia sends: any container on the `proxy` network, or anyone on port 8081, could forge the header.
+- A public client with PKCE, like OpenCloud's, so no secret is copied from percolator to grinder.
+- Authelia still guards the page itself, so a second factor on `chat.${DOMAIN}` (PR 130) would cover this too.
+
+**Evidence.** Authelia 4.39.28 with this template, Open WebUI 0.13.4 from PyPI with this compose file's settings, and a real browser, in a
+sandbox with made-up users: the first admin became admin, a household member became a user, someone in neither group was refused, and
+password sign-in and sign-up were refused. Fleet tests: 115 passed, 12 skipped, 1 failed (`test_repo_node_folders_hosts_as_root`, which
+fails on `main` there too).
+
+**Not checked.** The nodes themselves, LLDAP, Traefik in front, and the published Open WebUI image.
+
+**Undo.** Revert, recreate Authelia and Open WebUI. Accounts made through Authelia have no password they know, so put the old data folder back too.
+
+**Where we stopped / next step.** The owner: percolator first (render, recreate Authelia), then grinder: Open WebUI down, its data folder moved
+aside, up again, sign in first.
+
+## 2026-12-24 — Voice: luwak's sentences, and a first run without the hardware
+
+**What.** `stacks/home/homeassistant/luwak-voice/`: two Home Assistant files and an install script, for "brief me" (luwak's
+spoken briefing) and "clean the kitchen" (through `script.tingu_clean_room`). The satellite's compose file now sets
+`PULSE_COOKIE`; without it the image only starts when the ops user is uid 1000. `docs/voice.md` says what the first room needs.
+
+**Why.** Voice is part of luwak v0 (hard stop 2026-12-31), and nothing in `stacks/voice/` had ever run.
+
+**Choices.**
+- Home Assistant's own local agent does the house commands. luwak is asked for the briefing only, with a key that opens nothing else.
+- Tingu's rooms get their own sentences, because Tingu rejects Home Assistant's room-clean command.
+- The first room moves from sieve's to cellar's, as a proposal. sieve logged 8 unclean restarts from 12 to 19 December (read-only
+  check, 2026-12-23), it is the home's DNS, and mochaPot's resolver wasn't answering.
+- Whisper, Piper and the satellite have CPU and memory limits now, so speech can't crowd out the machine's other work.
+- No hint words for Whisper: with them it heard "Turn off the bedroom light" in silence.
+
+**Evidence.** In a sandbox, with a virtual mic and speaker: wake word, Whisper, Home Assistant 2026.11.2, Piper and the reply all
+worked (`docs/voice.md`, "What was tried"). The typed sentences also worked on 2026.12.2. The install script was run against
+this repo's Home Assistant stack: install, a second run, `--remove`, a wrong key and a broken file, which it undid. `host-setup.sh`
+ran on Ubuntu 26.04 with systemd.
+With the limits on: Whisper took 1.0 to 1.3 s per command and peaked near 700 MB, Piper near 360 MB, nothing was killed, and
+lights, room cleaning, a timer and "brief me" still worked from the wake word.
+
+**Not checked.** The real speaker, mic, room and i3; Debian 13; the published satellite image (its registry was blocked, so it
+was built from source); the models' own download site (the same models came from GitHub); the real Tingu script and bulbs.
+
+**Undo.** `luwak-voice/install.sh --remove` on cellar, then revert.
+
+**Where we stopped / next step.** "What the first room needs" in `docs/voice.md`, then "Bringing up a room" on cellar (owner).
+Separately: why sieve restarts, and mochaPot's resolver (owner).
+
 ## 2026-12-23 — luwak on grinder, public half
 
 **What.** A new optional app, `stacks/ai/luwak`: a personal assistant inside Open WebUI that answers from the public
-purrMonster repos and links each answer to its note. Pins its first image, 0.1.0. Also its Gatus check.
+purrMonster repos and links each answer to its note. Pinned image 0.2.0; 0.2.1 since 2026-12-24 (follow-ups after a house command). Also its Gatus check.
 
 **Why.** The owner's luwak v0 (hard stop 2026-12-31) runs on grinder, next to Open WebUI and the embedding worker (owner, 2026-12-23).
 
@@ -180,7 +240,7 @@ purrMonster repos and links each answer to its note. Pins its first image, 0.1.0
 - No route of its own. Port 8791 is open to sieve for Gatus, and to cellar so that Home Assistant can speak the briefing. Chat needs luwak's key and the owner's Open WebUI account.
 - No backup: the repo copies and the search index are made again from GitHub.
 - Claude is reached with the owner's own plan token, so nobody else may use it.
-- The settings for the house, the briefing and email are here already, all optional. Image 0.1.0 ignores them.
+- The settings for the house, the briefing and email are here already, all optional.
 
 **Evidence.** The stack ran in a sandbox with made-up settings and a local build of luwak: healthy, all seven repos indexed
 (2,156 passages), about 104 MB, the right notes found for "Which node runs Vaultwarden?", another account refused.

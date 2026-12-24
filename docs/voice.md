@@ -55,6 +55,25 @@ node, since 2026-11-22) in and nothing else. A test checks it on all three nodes
 - **Images one release back:** Whisper 3.9.0 and Piper 2.5.4 came out on
   2026-11-17, the day before these were pinned.
 
+## What the first room needs
+
+**cellar's room first** (proposed 2026-12-24; it was sieve's, the living room). A read-only check on 2026-12-23 found that
+sieve had logged 8 unclean restarts from 12 to 19 December, cause unknown. sieve is the home's DNS, and the second resolver
+on mochaPot wasn't answering, so nothing new goes on sieve until that is explained. cellar had 13.1 GB of memory available,
+and voice needs cellar in any case, because Home Assistant is there. (cellar's is "the third room" in
+[hardware.md](hardware.md); the repo doesn't say which one that is in the house.)
+
+- One **USB speakerphone** (speaker and mic in one, with echo cancellation), plugged into cellar. A separate USB speaker and
+  USB mic also work, but then the satellite can hear its own voice (*Not covered yet*).
+- Within normal speaking distance, not behind the TV.
+- Internet for the first start only: Whisper and Piper download their models then.
+
+Nothing else is plugged in anywhere: luwak (grinder) is reached over the LAN.
+
+**What speech may use.** Whisper gets at most 2 of the i3's 4 CPU threads and 1.5 GB of memory, Piper 1 thread and 512 MB, the
+satellite 1 thread and 256 MB. Whisper and Piper also give way when another container needs the CPU. Each of the three
+containers has its limits in its compose file.
+
 ## Bringing up a room
 
 On the node, in `/opt/purrbrews/nodes/<node>`, with the speaker and mic plugged in:
@@ -81,16 +100,32 @@ On the node, in `/opt/purrbrews/nodes/<node>`, with the speaker and mic plugged 
      *Add integration* → **ESPHome** → the node's address, port 6053.
    - Settings → **Voice assistants** → *Add assistant*, named for the room:
      conversation agent Home Assistant, speech-to-text this node's
-     faster-whisper, text-to-speech this node's Piper.
-   - On the satellite's device page: *Assistant* set to that room's assistant,
-     and its wake word.
+     faster-whisper, text-to-speech this node's Piper. Pick Piper yourself:
+     Google Translate can be in the same list, and that one is a cloud service.
+   - On the satellite's device page: *Assistant* set to that room's assistant
+     (the default one has no speech-to-text), its wake word, and its **area**
+     set to the room, so that "turn off the lights" means this room's.
+   - Voice assistants → **Expose**: only what a voice may switch. Take out the
+     camera's floodlight, or "turn on the lights" switches it on too.
 4. **Prove it:** say the wake word, then "what time is it". The reply should come
    from that room's speaker. Voice assistants → the room's assistant → ⋮ →
    *Debug* shows each step's time; write the speech-to-text times in the runbook.
    If they're over about two seconds, try `tiny-int8` on that node
    (`VOICE_WHISPER_MODEL` in its `.env.local`, then `./compose.sh whisper up -d`).
 
-One room end to end first (sieve, the living room), the other two after.
+5. **luwak's sentences** ("brief me", "clean the kitchen"), once for the house, on cellar:
+   [`stacks/home/homeassistant/luwak-voice/`](../stacks/home/homeassistant/luwak-voice/README.md).
+
+One room end to end first (cellar's), then percolator's, and sieve's once its restarts are explained.
+
+## What was tried without the hardware (2026-12-24)
+
+In a sandbox: these Whisper and Piper images, Linux Voice Assistant 1.1.18 built from its source, Home Assistant 2026.11.2
+with made-up devices, a virtual mic and speaker, and Piper's voice doing the talking. From "okay nabu" to the spoken reply,
+lights, room cleaning, timers and "brief me" worked. With a clean signal, and within the limits
+above, `base-int8` took about 1.1 s per command on a server CPU. The i3 will be slower, and a real room is noisier.
+
+After a restart without internet, Whisper needed about 25 s before it answered: it tries to reach its download site first.
 
 ## Not covered yet
 

@@ -655,6 +655,17 @@ class Firewall(unittest.TestCase):
         out = self.dry_run('percolator', "FORWARD_AUTH_CLIENTS=192.168.1.10\nMAIL_RELAY_CLIENTS='192.168.1.13'\n")
         self.assertNotIn('port 5000', out)
 
+    def test_luwaks_sentences_reach_luwak_on_grinder(self):
+        # Home Assistant's files can't read fleet.env, so the address is written out in them.
+        folder = app('homeassistant') / 'luwak-voice'
+        package = (folder / 'packages/luwak.yaml').read_text()
+        sentences = (folder / 'custom_sentences/en/luwak.yaml').read_text()
+        grinder = re.search(r'(?m)^GRINDER_LAN_IP=(\S+)$', (STACKS / 'fleet.env').read_text())[1]
+        self.assertIn(f'url: http://{grinder}:8791/v1/briefing/spoken', package)
+        self.assertIn('Authorization: !secret luwak_speak_authorization', package)
+        for intent in re.findall(r'(?m)^  (Luwak\w+):$', sentences):
+            self.assertRegex(package, rf'(?m)^  {intent}:$')
+
     def test_voice_answers_home_assistant_only(self):
         # Wyoming and the ESPHome API have no authentication: cellar (Home
         # Assistant) is the only address let in, on every voice node.

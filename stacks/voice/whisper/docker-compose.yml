@@ -27,6 +27,8 @@ services:
       - ${VOICE_WHISPER_MODEL:?}
       - --language
       - ${VOICE_LANGUAGE:?}
+      - --cpu-threads
+      - "2"   # as many as cpus below allows; more only get in each other's way
     environment:
       TZ: ${TZ}
     volumes:
@@ -34,6 +36,11 @@ services:
       - ${DATA_DIR:?}/whisper:/data
     ports:
       - "10300:10300"
+    # A voice machine has other jobs (sieve: the home's DNS). These keep speech from crowding them out: half
+    # of the i3's four threads at most, last in line when the CPU is busy, and killed alone if memory runs away.
+    cpus: 2
+    cpu_shares: 256
+    mem_limit: 1536m
     security_opt: [no-new-privileges:true]
     # No healthcheck here: the image has its own
     # (python3 -m wyoming_faster_whisper.health_check, from its Dockerfile).
