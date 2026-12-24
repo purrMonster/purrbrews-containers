@@ -95,7 +95,7 @@ vault and its index. Answers already given stay in Open WebUI's chats and their 
 ## Is it working?
 
 ```bash
-curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.2.0"}
+curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.2.1"}
 sudo docker logs luwak --tail 20
 ```
 
