@@ -136,13 +136,32 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 
 - [x] W4: voice written (`stacks/voice/`, docs/voice.md; 2026-11-18 entry). Compose files render and the firewall lets in mochaPot alone (tests); not run on a machine
 - [ ] sieve: its 8 unclean restarts from 12 to 19 December explained, before anything new runs on it (seen in a read-only check, 2026-12-23)
-- [ ] Voice, phase 9: cellar's room end to end (proposed 2026-12-24, was sieve's) (`host-setup.sh`, the three apps, the HA integrations and the room's assistant), the speech-to-text times written here, then percolator and sieve (owner)
+- [ ] Voice, phase 9: the PC Room end to end, on cellar (owner, 2026-12-24; was sieve's room) (`host-setup.sh`, the three apps, the HA integrations and the room's assistant), the speech-to-text times written here, then sieve (owner). percolator stands in the same room and needs none
 - [x] W5: the payload's `tailnet` step, and the Remote Desktop grant out of `tailscale/policy.hujson` (2026-11-18 entry). Tested against stand-in commands; not run on a machine
 - [ ] Tailnet, phase 10: the policy pasted and split DNS set in the admin console, then each node `--only tailnet`, americano and the phone; the checks in tailscale/README.md, "Is it working?" (owner)
 - [ ] Cloudflare tunnel routes in one pass; then the visitor-address check
 - [ ] Two-factor in Authelia once every account has enrolled
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
+
+## 2026-12-24 — Voice in the PC Room: the microphone is on cellar
+
+**What.** The owner connected an Audio Array AM-C28 (USB, records and plays) to cellar, with a speaker on its 3.5 mm jack, and said
+cellar, percolator and grinder are all in the PC Room. So the first voice room is the PC Room, and percolator needs no voice.
+`host-setup.sh` now waits for the named speaker and mic before it makes them the defaults.
+
+**Why the wait.** The script restarts the sound system and named the defaults right after, before the devices were back: "No such
+entity", and it stopped. Found in a sandbox run.
+
+**Evidence.** Read-only over SSH: cellar lists the AM-C28 with playback and capture, and Home Assistant and luwak answer. The
+install, from sound to a spoken "what time is it" and "brief me", ran in a sandbox with a made-up mic and speaker. There
+`host-setup.sh` also waited for a speaker that came back 3 seconds late, and still refused a name that doesn't exist.
+
+**Not checked.** The real microphone, speaker and room.
+
+**Undo.** Revert.
+
+**Where we stopped / next step.** The owner runs the install script on the Mac, then the speech-to-text time goes in here.
 
 ## 2026-12-24 — tabbyTally on grinder
 

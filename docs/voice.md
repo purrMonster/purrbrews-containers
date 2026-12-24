@@ -57,14 +57,16 @@ node, since 2026-11-22) in and nothing else. A test checks it on all three nodes
 
 ## What the first room needs
 
-**cellar's room first** (proposed 2026-12-24; it was sieve's, the living room). A read-only check on 2026-12-23 found that
+**The PC Room first, on cellar** (owner, 2026-12-24; it was sieve's, the living room). cellar, percolator and grinder all stand
+in the PC Room, so percolator needs no voice of its own unless it moves. A read-only check on 2026-12-23 found that
 sieve had logged 8 unclean restarts from 12 to 19 December, cause unknown. sieve is the home's DNS, and the second resolver
 on mochaPot wasn't answering, so nothing new goes on sieve until that is explained. cellar had 13.1 GB of memory available,
-and voice needs cellar in any case, because Home Assistant is there. (cellar's is "the third room" in
-[hardware.md](hardware.md); the repo doesn't say which one that is in the house.)
+and voice needs cellar in any case, because Home Assistant is there.
 
 - One **USB speakerphone** (speaker and mic in one, with echo cancellation), plugged into cellar. A separate USB speaker and
   USB mic also work, but then the satellite can hear its own voice (*Not covered yet*).
+- In the PC Room (owner, 2026-12-24): an Audio Array AM-C28 USB microphone, with the speaker on its 3.5 mm jack. cellar sees one
+  device that records and plays, and can't tell if a speaker is on the jack. The mic can hear the speaker, so keep them apart.
 - Within normal speaking distance, not behind the TV.
 - Internet for the first start only: Whisper and Piper download their models then.
 
@@ -116,7 +118,7 @@ On the node, in `/opt/purrbrews/nodes/<node>`, with the speaker and mic plugged 
 5. **luwak's sentences** ("brief me", "clean the kitchen"), once for the house, on cellar:
    [`stacks/home/homeassistant/luwak-voice/`](../stacks/home/homeassistant/luwak-voice/README.md).
 
-One room end to end first (cellar's), then percolator's, and sieve's once its restarts are explained.
+One room end to end first (the PC Room), then sieve's once its restarts are explained.
 
 ## What was tried without the hardware (2026-12-24)
 
