@@ -11,7 +11,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 | Port | `:8791` → 8000, for Gatus on sieve and the spoken briefing from Home Assistant on cellar (`./firewall`) |
 | Reads | The public purrMonster repos in `config/sources.yaml`, again every night at 03:30 |
 | Talks to | GitHub, Claude (the owner's own plan, 100 questions a day at most), the embedding worker; when set up, Home Assistant, Vikunja, ntfy and your mailbox; with private notes on, Forgejo and Venice |
-| Data | `/srv/data/luwak`: copies of the repos and the search index. No backup; it makes them again |
+| Data | `/srv/data/luwak`: copies of the repos, the search index and the failure log. No backup; it makes the first two again |
 
 **Private notes are off** until you do the steps under Private notes below.
 
@@ -95,7 +95,7 @@ vault and its index. Answers already given stay in Open WebUI's chats and their 
 ## Is it working?
 
 ```bash
-curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.2.1"}
+curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.2.2"}
 sudo docker logs luwak --tail 20
 ```
 
