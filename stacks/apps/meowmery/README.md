@@ -19,7 +19,8 @@ Voice memos, PDFs, photos and text from any device become notes in the owner's O
 2. In Forgejo: make a user for meowmery, not an admin. Give it **Write** on the vault and nothing else. Signed in as that
    user, make a token with the scope `write:repository`. If `main` is protected, allow that user to push, or notes wait in
    a pull request.
-3. On grinder, as barista:
+3. The image is private: `sudo docker login ghcr.io -u purrMonster` on grinder, with a token that can only read packages. With
+   `sudo`, because `compose.sh` pulls as root. Then, as barista:
 
    ```bash
    cd /opt/purrbrews/nodes/grinder

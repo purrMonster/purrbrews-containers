@@ -4,7 +4,7 @@ One page to find everything. Update it whenever a doc, a stack group or a node
 is added. Decisions and their reasons live in [`runbook.md`](../runbook.md);
 this page only points.
 
-_Last updated: 2026-11-16 (the rebuild after the move)_
+_Last updated: 2026-12-24_
 
 ## Start here
 
@@ -33,9 +33,9 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 |---|---|---|---|
 | sieve | .10 | Network: Pi-hole, Unbound, cloudflared, ntfy, Gatus, NetAlertX, Speedtest Tracker | [nodes/sieve](../nodes/sieve/README.md) |
 | percolator | .11 | Ingress and identity (Traefik, Authelia, LLDAP), the household apps | [nodes/percolator](../nodes/percolator/README.md) |
-| cellar | .12 | Backup hub and repository, Scrutiny hub, Komodo, Home Assistant, ESPHome | [nodes/cellar](../nodes/cellar/README.md) |
-| mochaPot | .13 | Music Assistant, secondary Pi-hole, kiosk | [nodes/mochaPot](../nodes/mochaPot/README.md) |
-| grinder | .14 | Photos, files, documents (Immich and its ML, OpenCloud, Paperless); automation and AI: n8n, pgvector, LiteLLM, Open WebUI | [nodes/grinder](../nodes/grinder/README.md) |
+| cellar | .12 | Backup hub and repository, Scrutiny hub, Komodo, Home Assistant, ESPHome, voice for the PC Room | [nodes/cellar](../nodes/cellar/README.md) |
+| mochaPot | .13 | Music Assistant, secondary Pi-hole, kiosk. Out of the network for now (2026-12-24) | [nodes/mochaPot](../nodes/mochaPot/README.md) |
+| grinder | .14 | Photos, files, documents (Immich and its ML, OpenCloud, Paperless); automation and AI: n8n, pgvector, LiteLLM, Open WebUI. Optional, all running: Forgejo, meowmery, luwak, tabbyTally | [nodes/grinder](../nodes/grinder/README.md) |
 
 ## Stack groups
 
@@ -47,9 +47,10 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | [`apps`](../stacks/apps) | What the household opens: passwords, files, calendars, photos, documents, recipes, tasks, budget, chat, feeds, bookmarks, tracking |
 | [`home`](../stacks/home) | Home Assistant, Music Assistant, ESPHome, the kiosk |
 | [`automation`](../stacks/automation) | n8n, pgvector, the embedding worker, pourOver |
-| [`ai`](../stacks/ai) | LiteLLM, Open WebUI, Immich's machine learning |
+| [`ai`](../stacks/ai) | LiteLLM, Open WebUI, luwak, Immich's machine learning |
 | [`monitoring`](../stacks/monitoring) | Gatus, ntfy, Speedtest Tracker |
 | [`fleet-management`](../stacks/fleet-management) | Komodo and its agent, Scrutiny and its collector, persianPerch |
+| [`voice`](../stacks/voice) | Whisper, Piper and the satellite in each room |
 | [`backup`](../stacks/backup) | restic (the hub and every node's settings), Samba, NFS |
 
 ## Where data lives (quick reference)
@@ -80,4 +81,4 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | Repo | What it is |
 |---|---|
 | purrbrews-bootstrap | Turns a fresh Debian install into a node and keeps its SSH keys in step |
-| persianPerch, pourOver, meowGram, purrCafe, luwak, tabbyTally | Apps with their own repos; this repo only runs their published images |
+| persianPerch, pourOver, meowGram, purrCafe, luwak, tabbyTally, meowmery | Apps with their own repos; this repo only runs their published images |

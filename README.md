@@ -8,14 +8,13 @@ ones that run at home. This repository holds the Docker Compose stacks, the
 scripts that run them the same way on every machine, and the record of why
 things are the way they are.
 
-> **Being rebuilt (November 2026).** The fleet moved house, lost its GPU
-> workstation, and is being brought back up on a new network with the repo
-> reorganised by stack instead of by node. The code here passes its offline
-> tests but has not run on a machine since the move.
-> [`docs/migration-plan.md`](docs/migration-plan.md) is the order of work;
-> [`runbook.md`](runbook.md) has the decisions and what is still open. The
-> fleet as it was is under [`deprecated/`](deprecated/ABOUT.md) and at tag
-> `freeze-2026-10`.
+> **Rebuilt after a house move (since November 2026).** The fleet lost its GPU
+> workstation and came back on a new network, with the repo reorganised by stack
+> instead of by node. Four of the five nodes run from this layout; mochaPot is out
+> of the network for now. [`runbook.md`](runbook.md) has the decisions and what is
+> still open, and [`docs/migration-plan.md`](docs/migration-plan.md) the order of
+> work. The fleet as it was is under [`deprecated/`](deprecated/ABOUT.md) and at
+> tag `freeze-2026-10`.
 
 ## How it fits together
 

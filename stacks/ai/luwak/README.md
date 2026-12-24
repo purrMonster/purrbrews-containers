@@ -13,7 +13,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 | Talks to | GitHub, Claude (the owner's own plan, 100 questions a day at most), the embedding worker; when set up, Home Assistant, Vikunja, ntfy and your mailbox; with private notes on, Forgejo and Venice |
 | Data | `/srv/data/luwak`: copies of the repos, the search index and the failure log. No backup; it makes the first two again |
 
-**Private notes are off** until you do the steps under Private notes below.
+**Private notes are optional:** `luwak-private` exists only once the steps under Private notes below are done.
 
 ## Before the first up
 

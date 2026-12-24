@@ -48,10 +48,10 @@ also holds other passwords and keys; those stay on the Mac.
 
 ## Is it working?
 
-- [ ] `https://git.${DOMAIN}` asks for a login, and shows nothing without one.
-- [ ] The vault's newest commit is `7bec6e6`, from 15 December 2026, and its pull request 4 is still open.
+- [x] `https://git.${DOMAIN}` asks for a login, and shows nothing without one: 2026-12-24.
+- [x] The vault's newest commit is `7bec6e6`: seen in a full clone, 2026-12-24. (Its pull request 4 still open: not looked at.)
 - [ ] `sudo docker exec -u git forgejo git -C /data/git/repositories/roastmaster/vault.git fsck --no-dangling` prints no errors.
-- [ ] Obsidian on the Mac pulls, and an edit pushed from it shows up on the site.
+- [x] Obsidian on the Mac pulls, and an edit pushed from it shows up on the site: a test note and its deletion both arrived, 2026-12-24.
 - [ ] luwak's token can clone the vault and is refused when it pushes.
 - [ ] From mobile data with Tailscale off, `https://git.${DOMAIN}` doesn't open.
 - [ ] The nightly backup lists `forgejo`, and one note comes back from it.
@@ -63,5 +63,5 @@ restore can be repeated. Once new notes exist, copy `/srv/data/forgejo` first.
 
 ## Not here
 
-The rest of meowmery (the dashboard and drop zone, voice notes, the nightly repo sync, the note linker) needs its own
-published image first. The last two send vault notes to Claude, so they stay off until the owner asks for them.
+The dashboard, drop zone and voice notes are their own app, [meowmery](../meowmery/). The nightly repo sync and the note linker
+send vault notes to Claude, so they stay off until the owner asks for them.

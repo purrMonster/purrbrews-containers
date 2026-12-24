@@ -132,17 +132,80 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] A second disk in mochaPot for the growing data (Karakeep, Traccar, FitTrackee) (owner, 2026-11-24): one of the two Seagate 1 TB HDDs, if it passes the long SMART test. Check first that the x360 laptop has a 2.5" bay (the board does). That leaves one HDD for the offline copies, so no turn-taking: decide how the offline copy works with one disk. Then mount it (for example `/srv/bulk`) and point the three apps' data folders at it
 - [ ] Traccar: the phone's server changed to mochaPot, `http://192.168.1.13:5055` (owner, when Traccar comes up; it moved there 2026-11-24)
 
+**luwak and what it uses, on grinder** (December 2026)
+
+- [x] Forgejo with the restored vault: `git fsck` clean and the newest commit `7bec6e6` in a full clone; the address opens and the vault refuses anyone not signed in (2026-12-24, 10:39 to 10:53 IST). Obsidian on the Mac: a test note reached Forgejo by the automatic sync (11:16 IST), and so did deleting it
+- [x] meowmery 0.1.0 running (owner, 2026-12-24 13:11 IST)
+- [ ] meowmery: a dropped file seen in the vault's `inbox/`, and a voice memo with real speech (owner)
+- [x] Open WebUI signs in through Authelia: `barista` signed in and is its admin (owner, 2026-12-24 11:55 IST)
+- [x] luwak answers in Open WebUI: a public question got the right node with its source, and the corridor light went off and on by chat (owner's chat, 2026-12-24 13:00 and 13:17 IST). 0.2.2 healthy (read-only check, 15:52 IST)
+- [ ] luwak: the 08:00 briefing on the phone (needs a Vikunja token that can only read tasks, and an ntfy login); email highlights (an app password); a weather entity exposed in Home Assistant (owner)
+- [x] tabbyTally 0.1.0 running: page 200 with a valid certificate, `/api/briefing` 401 without a key (checked 2026-12-24 15:14 IST); luwak's key gets `[200, 401]` (owner)
+- [ ] tabbyTally: the first mailbox read to the end (it was still being processed at 15:30 IST), and 0.1.1 running on grinder (owner)
+- [ ] The nightly backup lists `forgejo`, `meowmery` and `tabbytally` (`sudo ./backup.sh plan` on grinder), and one note comes back from it
+- [ ] percolator's nightly backup failed on 2026-12-23 at 01:31 and cellar's 06:00 check failed the same day (read-only survey). The cause wasn't seen, because the logs need `sudo`: `journalctl` on both, then a clean night (owner)
+- [ ] mochaPot isn't part of the network for now (owner, 2026-12-24), so sieve is the only resolver. When it is back: pull, `./render-configs.sh`, recreate `pihole-secondary` for the new names (`git`, `meowmery`, `tabbytally`)
+
 **Phases 9 to 11**
 
 - [x] W4: voice written (`stacks/voice/`, docs/voice.md; 2026-11-18 entry). Compose files render and the firewall lets in mochaPot alone (tests); not run on a machine
-- [ ] sieve: its 8 unclean restarts from 12 to 19 December explained, before anything new runs on it (seen in a read-only check, 2026-12-23)
-- [ ] Voice, phase 9: the PC Room end to end, on cellar (owner, 2026-12-24; was sieve's room) (`host-setup.sh`, the three apps, the HA integrations and the room's assistant), the speech-to-text times written here, then sieve (owner). percolator stands in the same room and needs none
+- [ ] sieve: its 8 unclean restarts from 12 to 19 December explained, before anything new runs on it (seen in a read-only check, 2026-12-23). A lead, not proven: on 2026-12-24 a power cut took sieve down while grinder stayed up; grinder, cellar and percolator are on the UPS line and sieve isn't (owner)
+- [x] Voice, phase 9, first room: the PC Room, on cellar. "brief me" gets a spoken answer (owner, 2026-12-24 16:20 IST); speech to text about 1 s (owner's reading), so `base-int8` stays. percolator stands in the same room and needs none
+- [ ] Voice in the PC Room: its bulb (WiZ 74A752) switched by voice, once its signing key is entered in Home Assistant; and "clean the kitchen" with the real Tingu (owner)
+- [ ] Voice, second room: sieve's, once its restarts are explained (owner)
 - [x] W5: the payload's `tailnet` step, and the Remote Desktop grant out of `tailscale/policy.hujson` (2026-11-18 entry). Tested against stand-in commands; not run on a machine
 - [ ] Tailnet, phase 10: the policy pasted and split DNS set in the admin console, then each node `--only tailnet`, americano and the phone; the checks in tailscale/README.md, "Is it working?" (owner)
 - [ ] Cloudflare tunnel routes in one pass; then the visitor-address check
 - [ ] Two-factor in Authelia once every account has enrolled
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
+
+## 2026-12-24 — What runs since 23 December, on the real machines
+
+**What.** luwak and what it uses went live on grinder, and voice in the PC Room. The entries below were written before the first
+start and say "not checked"; this one records what has been seen since. Times are IST, 24 December unless another date is given.
+
+| Piece | Seen working | Not seen yet |
+|---|---|---|
+| Forgejo 16.0.6, grinder | Restored from the export; full clone clean at `7bec6e6`; refuses anyone not signed in; Obsidian on the Mac syncs both ways | The phone; a restore from the nightly backup |
+| meowmery 0.1.0, grinder | Up (owner) | A dropped file and a voice memo, end to end |
+| Open WebUI, grinder | Sign-in through Authelia, `barista` as admin | |
+| luwak 0.2.2, grinder | Answers with sources from Claude and Venice; lights by chat, "turn them off" included; `/healthz` | The phone briefing, email, scores on the test questions |
+| tabbyTally 0.1.0, grinder | Page, certificate, luwak's key | The first mailbox read to the end; 0.1.1 |
+| Voice, cellar | Wake word, "brief me", spoken answer, about 1 s for speech to text | The room's own bulb; Tingu by voice |
+
+**Choices (owner).**
+- luwak and meowmery run on grinder, after a read-only look at every node but mochaPot, which didn't answer. grinder had 10.5 GB of
+  memory and 808 GB of disk free.
+- Forgejo rather than a smaller Git server: the old VM ran it, so the history and pull requests came back as they were.
+- meowmery's and tabbyTally's images stay private.
+- Amounts of money are answered in the chat only and never spoken.
+- The PC Room is the first voice room. cellar, percolator and grinder all stand in it.
+
+**Traps met on the way.**
+- **A private image needs root's login.** `compose.sh` pulls with `sudo`, so `docker login ghcr.io` as barista isn't enough: the pull says
+  `unauthorized`. Use `sudo docker login ghcr.io -u purrMonster`, with a token that has `read:packages` only, and again when it expires.
+- **`git pull` on a node can refuse** with "You are not currently on a branch", because updates there check out `origin/main` detached.
+  `git fetch origin && git checkout --detach origin/main` works either way.
+- **Containers on grinder can't use grinder's own https addresses:** the firewall lets only the LAN reach Traefik. Use the container's
+  name on the `proxy` network, as luwak does (`http://tabbytally:8790`).
+- **Open WebUI shows a new model to admins only.** The admin has to give the everyday account access to luwak's.
+- **luwak's first index is loud:** `embedding-worker` held two cores for a while and the fan ran at full speed. It happens in full only once.
+- **macOS blocks Obsidian from the home network** until it is allowed under Privacy & Security, Local Network. Git in Terminal works
+  meanwhile, which hides the cause.
+- **luwak's `v0.3.0` tag holds 0.2.2's code** (same commit as `v0.2.2`). Don't pin it; the money questions come in 0.3.1.
+
+**Power.** Mains went at about 10:55 and the generator takes a few minutes. grinder stayed up on the UPS line. sieve isn't on it, so the
+house had no DNS, and no new sign-in or sync by name, until sieve was back at 11:05.
+
+**Evidence.** The owner's messages and pasted output, and read-only checks over SSH. Where a line says "owner", Claude saw no output itself.
+
+**Undo.** Nothing here changed a node. Each app's README has its own way back.
+
+**Where we stopped / next step.** The new Backlog section "luwak and what it uses". First in it: the phone briefing, and why
+percolator's backup failed.
+
+— Claude
 
 ## 2026-12-24 — Voice in the PC Room: the microphone is on cellar
 
