@@ -157,11 +157,15 @@ entity", and it stopped. Found in a sandbox run.
 install, from sound to a spoken "what time is it" and "brief me", ran in a sandbox with a made-up mic and speaker. There
 `host-setup.sh` also waited for a speaker that came back 3 seconds late, and still refused a name that doesn't exist.
 
-**Not checked.** The real microphone, speaker and room.
+On the real hardware, same day: the owner ran the install, and "brief me" answers in the PC Room. Speech to text took about 1 s
+on cellar with `base-int8` (the owner's reading), under the 2 s limit, so the model stays.
+
+**Open.** The PC Room bulb (WiZ 74A752) refused "on" twice with `-32602 Invalid params`, which is the answer to an unsigned
+command. Most likely its entry in Home Assistant has no signing key (`stacks/home/homeassistant/wiz-signing/README.md`).
 
 **Undo.** Revert.
 
-**Where we stopped / next step.** The owner runs the install script on the Mac, then the speech-to-text time goes in here.
+**Where we stopped / next step.** The owner adds the key to that bulb's entry and tries "turn on the lights". Then sieve's room.
 
 ## 2026-12-24 — tabbyTally 0.1.1
 
