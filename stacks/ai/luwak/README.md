@@ -22,7 +22,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
    plan, so luwak answers one Open WebUI account only.
 3. **Your Open WebUI email**, exactly as that account has it.
 
-4. **For the house and the briefing** (from image 0.2.0). Press Enter for each one you don't have yet; that part is then off.
+4. **For the house and the briefing**. Press Enter for each one you don't have yet; that part is then off.
    What to make in each service: [luwak's list](https://github.com/purrMonster/luwak/blob/main/docs/INTEGRATIONS.md).
 
    | Question | From |
@@ -67,8 +67,8 @@ those another model: they send it the chat, and LiteLLM's model is in the cloud.
 
 ## Private notes
 
-`luwak-private` answers from the vault in Forgejo, through a Venice model that Venice lists as private. Needs a luwak image with
-the private-notes changes. In this order:
+`luwak-private` answers from the vault in Forgejo, through a Venice model that Venice lists as private.
+In this order:
 
 1. **Two-factor on the chat page:** [Authelia's README](../../identity/authelia/README.md) → Two-factor, step 1. Then
    `./compose.sh openwebui up -d`, which closes the chat's own port to the LAN.
@@ -95,7 +95,7 @@ vault and its index. Answers already given stay in Open WebUI's chats and their 
 ## Is it working?
 
 ```bash
-curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.1.0"}
+curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.2.0"}
 sudo docker logs luwak --tail 20
 ```
 

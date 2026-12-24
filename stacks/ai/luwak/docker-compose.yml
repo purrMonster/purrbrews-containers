@@ -15,7 +15,7 @@
 # curl on this node.
 services:
   luwak:
-    image: ghcr.io/purrmonster/luwak:0.1.0@sha256:cdf4715b9a83fd3ebe965932401ea6e193aca559e36c9cb066c899075ec5643a
+    image: ghcr.io/purrmonster/luwak:0.2.0@sha256:88832f665bf5695b1db18ca7ebb4eb834c937892ebbe5c4b306767de83965c3d
     container_name: luwak
     restart: unless-stopped
     read_only: true
@@ -38,8 +38,7 @@ services:
       LUWAK_CLAUDE_MODEL: ${LUWAK_CLAUDE_MODEL}
       LUWAK_CLAUDE_DAILY: ${LUWAK_CLAUDE_DAILY}
       CLAUDE_CODE_OAUTH_TOKEN: ${LUWAK_CLAUDE_TOKEN}
-      # Each part below stays off while its token or password is blank. Image 0.1.0 ignores them all;
-      # they work from 0.2.0.
+      # Each part below stays off while its token or password is blank.
       LUWAK_HASS_URL: https://homeassistant.${DOMAIN}
       LUWAK_HASS_TOKEN: ${LUWAK_HASS_TOKEN}
       LUWAK_VIKUNJA_URL: https://vikunja.${DOMAIN}
