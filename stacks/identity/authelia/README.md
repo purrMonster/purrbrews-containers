@@ -37,6 +37,7 @@ Traefik dashboard here, and the admin UIs on other nodes. Accounts come from LLD
 | `paperless` | Paperless-ngx | `client_secret_basic` | yes |
 | `vaultwarden` | Vaultwarden | `client_secret_basic` | yes |
 | `mealie` | Mealie | `client_secret_basic` | yes |
+| `openwebui` | Open WebUI (grinder) | `none` (public) | S256 |
 | `vikunja` | Vikunja | `client_secret_basic` | no (unsupported) |
 | `actual-budget` | Actual Budget | `client_secret_basic` | no |
 | `freshrss` | FreshRSS | `client_secret_basic` | no |
