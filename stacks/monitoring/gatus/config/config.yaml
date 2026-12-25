@@ -91,6 +91,24 @@ alerting:
       success-threshold: 2
       send-on-resolved: true
 
+# ── Backups ─────────────────────────────────────────────────────────────────
+# Not checks: cellar's morning backup check (stacks/backup/restic/
+# check-freshness.sh) pushes one reading a day to each of these, and purrCafe's
+# backup card reads them. The "response time" Gatus shows is the backup's age.
+# No alerts here: check-freshness.sh already sends its own.
+#
+# The "backup-" in front of the token is there because Gatus reloads this file
+# by itself after a git pull, and exits on an empty token. Until the container
+# is recreated with GATUS_BACKUP_TOKEN set, the prefix keeps it running. Only
+# cellar's address can reach this path (traefik-edge/dynamic/sieve.yml).
+external-endpoints:
+  - {name: sieve, group: backup, token: "backup-${GATUS_BACKUP_TOKEN}"}
+  - {name: percolator, group: backup, token: "backup-${GATUS_BACKUP_TOKEN}"}
+  - {name: cellar, group: backup, token: "backup-${GATUS_BACKUP_TOKEN}"}
+  - {name: mochaPot, group: backup, token: "backup-${GATUS_BACKUP_TOKEN}"}
+  - {name: grinder, group: backup, token: "backup-${GATUS_BACKUP_TOKEN}"}
+  - {name: drive, group: backup, token: "backup-${GATUS_BACKUP_TOKEN}"}
+
 endpoints:
   # Which parts of the fleet exist yet. Each check outside sieve's own core
   # has `enabled: ${GATUS_WATCH_<NODE>}`: true unless sieve's .env.local says
