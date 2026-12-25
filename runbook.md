@@ -160,6 +160,23 @@ with purrCafe 1.2.0.
 
 **Where we stopped / next step.** The owner releases purrCafe 1.2.0; then its digest is pinned here, and the steps are in
 `stacks/apps/purrcafe/README.md`, Bring up, 4 and 5.
+## 2026-12-24 — meowGram: settings for 3.0.0, all off
+
+**What.** `stacks/apps/meowgram` can turn on photos through Immich and iPhone alerts through ntfy.sh, with two switches in
+percolator's `.env.local`, both `false`. Its README has the steps. The images stay at 2.0.0, which ignores the new settings.
+
+**Why.** meowGram 3.0.0 (its PR 63) has private groups, photos and alerts (owner, 2026-12-24). Its images don't exist until the
+owner tags it, so there is no digest to pin yet; Dependabot proposes the bump, or it's done by hand.
+
+**Evidence.** The compose file renders with both switches off. Tests: 115 passed, 12 skipped, 1 failed
+(`test_repo_node_folders_hosts_as_root`), which fails the same way on `main` in this sandbox. meowGram's server tests and its
+script back to 2.0.0 pass on Postgres 18.7, this stack's version.
+
+**Not checked.** percolator, a real Immich, and ntfy.sh's delivery.
+
+**How to undo.** Revert; nothing on a node changed.
+
+**Where we stopped / next step.** The owner merges and tags meowGram, then this stack's images go to 3.0.0 (server and web together).
 
 — Claude
 
