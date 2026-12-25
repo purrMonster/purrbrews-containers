@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 try:  # only two tests need it; without it they skip, like the root-only ones
@@ -1107,6 +1108,95 @@ class Backup(unittest.TestCase):
         shutil.copytree(drive / 'repo', repo)
         back = sync()
         self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
+
+    @unittest.skipUnless(yaml, 'needs PyYAML (apt install python3-yaml)')
+    def test_every_node_has_a_backup_reading_from_the_check_to_purrcafe(self):
+        # The names have to agree in four places: the nodes with a backup file,
+        # Gatus's external endpoints, the Traefik path and purrCafe's keys.
+        expected = {'backup_drive'}
+        for node in NODES:
+            if any((app(a) / 'backup').is_file() for a in node_conf(node)['APPS']):
+                expected.add(f'backup_{node.lower()}')
+        config = yaml.safe_load((app('gatus') / 'config/config.yaml').read_text())
+        external = config['external-endpoints']
+        self.assertEqual({f"{e['group']}_{e['name'].lower()}" for e in external}, expected)
+        for endpoint in external:
+            # Gatus reloads its config after a pull and exits on an empty token.
+            self.assertEqual(endpoint['token'], 'backup-${GATUS_BACKUP_TOKEN}')
+        routes = (app('traefik-edge') / 'dynamic/sieve.yml').read_text()
+        path = re.search(r'PathRegexp\(`([^`]+)`\)', routes).group(1)
+        for key in expected:
+            self.assertRegex(f'/api/v1/endpoints/{key}/external', path)
+        cafe = yaml.safe_load((app('purrcafe') / 'docker-compose.yml').read_text())
+        keys = json.loads(cafe['services']['purrcafe']['environment']['GATUS_BACKUP_KEYS'])
+        self.assertEqual(set(keys.values()), expected)
+
+    @unittest.skipUnless(AS_ROOT and shutil.which('restic'), 'needs root and restic')
+    def test_the_morning_check_sends_each_backups_age_to_gatus(self):
+        tmp = Path(tempfile.mkdtemp(dir='/tmp'))
+        self.addCleanup(shutil.rmtree, tmp)
+        root = copy_repo(tmp)
+        repo, dumps, sent = tmp / 'restic-repo', tmp / 'dumps', tmp / 'sent'
+        now = time.time()
+        (root / '.env').write_text(f'NODE=cellar\nNODE_IP=192.168.1.12\nDOMAIN=example.test\nDATA_DIR={tmp / "data"}\n')
+        (root / 'nodes/cellar/.env.local').write_text(f'BACKUP_REPOSITORY={repo}\nDUMP_DIR={dumps}\n')
+        secrets = app('restic', root) / 'secrets.env.local'
+        secrets.write_text('RESTIC_PASSWORD=test\nGATUS_BACKUP_TOKEN=abc123\n')
+        bin_dir = fake_bin(tmp / 'bin')
+        curl = bin_dir / 'curl'
+        curl.write_text(f'#!/usr/bin/env bash\n{{ printf "%s " "$@"; cat; }} >> {sent}\n')
+        curl.chmod(0o755)
+        env = dict(os.environ, BACKUP_ETC=str(tmp / 'etc'), BACKUP_CACHE=str(tmp / 'cache'), RESTIC_PASSWORD='test',
+                   PATH=f"{bin_dir}:{os.environ['PATH']}")
+        restic = ['restic', '-q', '-r', str(repo)]
+        subprocess.run([*restic, 'init'], env=env, check=True, capture_output=True)
+        def snapshot(host, tag, hours):
+            when = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now - hours * 3600))
+            subprocess.run([*restic, 'backup', '--host', host, '--tag', tag, '--time', when, str(root / '.env')],
+                           env=env, check=True, capture_output=True)
+        def dump(node, hours):
+            (dumps / node).mkdir(parents=True)
+            (dumps / node / 'db.sql.gz').write_text('dump')
+            os.utime(dumps / node / 'db.sql.gz', (now - hours * 3600,) * 2)
+        for node, files, dumped in [('cellar', 4, 4), ('sieve', 4, 9), ('percolator', 50, 4), ('grinder', 4, None)]:
+            snapshot(node, 'files', files)
+            if dumped is not None:
+                dump(node, dumped)
+        dump('mochaPot', 4)                      # but no snapshot of it at all
+        snapshot('cellar', 'dumps', 3)
+
+        def check():
+            sent.unlink(missing_ok=True)
+            result = subprocess.run(['bash', str(app('restic', root) / 'check-freshness.sh')], env=env,
+                                    capture_output=True, text=True)
+            lines = sent.read_text().splitlines() if sent.exists() else []
+            return result, {re.search(r'/endpoints/backup_([a-z]+)/external', l).group(1): l for l in lines}
+
+        result, readings = check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(set(readings) - {'drive'}, {'cellar', 'sieve', 'percolator', 'grinder', 'mochapot'})
+        def hours(line):
+            return round(int(re.search(r'duration=(\d+)s', line).group(1)) / 3600)
+        self.assertEqual(hours(readings['cellar']), 4)
+        self.assertEqual(hours(readings['sieve']), 9)   # the older of its snapshot and its dumps
+        self.assertIn('success=true', readings['sieve'])
+        self.assertEqual(hours(readings['percolator']), 50)
+        self.assertIn('success=false', readings['percolator'])
+        for node in ('grinder', 'mochapot'):            # half a backup is not a backup
+            self.assertIn('success=false', readings[node])
+            self.assertNotIn('duration=', readings[node])
+        for line in readings.values():
+            self.assertIn('https://gatus-api.example.test/', line)
+            self.assertTrue(line.endswith('Authorization: Bearer backup-abc123'))   # on stdin
+
+        # Couldn't look: say nothing about the nodes rather than "no backup".
+        repo.rename(tmp / 'gone')
+        _, readings = check()
+        self.assertEqual(set(readings) - {'drive'}, set())
+        # No token: nothing is sent.
+        secrets.write_text('RESTIC_PASSWORD=test\n')
+        _, readings = check()
+        self.assertEqual(readings, {})
 
     @unittest.skipUnless(AS_ROOT and all(shutil.which(c) for c in ['restic', 'sqlite3', 'setpriv']),
                          'needs root, restic, sqlite3 and setpriv')

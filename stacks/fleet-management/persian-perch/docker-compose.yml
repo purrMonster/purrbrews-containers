@@ -18,7 +18,7 @@
 # secrets.conf (generated or asked for by ./setup-secrets.sh) and fleet.env.
 services:
   persian-perch:
-    image: ghcr.io/purrmonster/persian-perch:0.1.0@sha256:c1bce82db4948333e8e8e9b00b9d4662993b5772d81266df07af3ba092c43c4b
+    image: ghcr.io/purrmonster/persian-perch:0.2.0@sha256:f226cb434700dd156956203246f51157242e2e097e2964f0c696bd11f6003c53
     container_name: persian-perch
     restart: unless-stopped
     read_only: true

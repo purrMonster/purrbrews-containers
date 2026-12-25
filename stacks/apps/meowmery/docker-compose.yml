@@ -13,7 +13,7 @@
 #
 # Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
 x-app: &app
-  image: ghcr.io/purrmonster/meowmery:0.1.0@sha256:5eeea92887ae83c82668b898f1f510e931c34abe88ffb8d45329925ef58f3776
+  image: ghcr.io/purrmonster/meowmery:0.2.0@sha256:b09de8a5e7551064e12b5bafb84e948527727198118aa3963e766de8ec26441f
   restart: unless-stopped
   user: ${PUID:?}:${PGID:?}
   read_only: true

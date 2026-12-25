@@ -73,6 +73,26 @@ Two rules for new checks:
 - **Pick the alert type by delivery path.** Use `ntfy` for most things. Use `custom`
   (ntfy.sh) only when the failure itself would stop ntfy on sieve reaching a phone.
 
+## Backup readings
+
+The `backup` group isn't checked by Gatus. cellar's 06:00 backup check pushes one result a day per
+node, and one for the Drive copy, to `external-endpoints` in `config/config.yaml`; purrCafe's backup
+card reads them. The "response time" shown is the age of the backup. They raise no alerts here,
+because the backup check sends its own.
+
+The push comes in on `gatus-api.${DOMAIN}` without Authelia (Gatus needs its own token in the same
+header), so Traefik allows only cellar's address, only `POST`, and only the `backup_*` paths.
+
+To turn it on, on sieve:
+
+```bash
+./setup-secrets.sh                              # makes GATUS_BACKUP_TOKEN
+./compose.sh traefik-edge up -d                 # passes it cellar's address
+./compose.sh gatus up -d --force-recreate
+```
+
+Then cellar's side: [restic's README](../../backup/restic/README.md#the-readings-purrcafe-shows).
+
 ## Test the alert path
 
 A deliberate break, rather than trusting the config:
