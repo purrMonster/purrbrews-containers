@@ -11,7 +11,7 @@
 # They stay blank until chat.${DOMAIN} asks for a second factor (owner; ./README.md).
 #
 # Ways in: Open WebUI over the proxy network, with LUWAK_API_KEY and the owner's address in a
-# header. The published port is for Gatus on sieve, Home Assistant on cellar (`./firewall`) and a
+# header. The published port is for Gatus on sieve, Home Assistant on cellar, purrCafe on percolator (`./firewall`) and a
 # curl on this node.
 services:
   luwak:
