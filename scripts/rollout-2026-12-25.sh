@@ -101,9 +101,11 @@ do_cellar() {
 copy_tabbytally() {
   [[ -n "$(running tabbytally)" ]] || return 0
   if [[ "$(running tabbytally)" == "$(pinned tabbytally)" ]]; then note "tabbyTally is up to date already"; return 0; fi
-  if [[ -f "$STATE/tabbytally-copy" ]]; then note "tabbyTally's copy was made on an earlier run"; return 0; fi
+  # Still on the old image, so its database hasn't changed yet. On a rerun after a failed update, a fresh copy
+  # replaces the earlier one in --back: the earlier copy would lose whatever was typed in since. It stays on disk.
+  if [[ -f "$STATE/tabbytally-copy" ]]; then note "a copy from an earlier run exists; making a newer one"; fi
   local file
-  file="$COPIES/tabbytally-$(date +%H%M%S).pgdump"
+  file="$COPIES/tabbytally-$(date +%Y%m%d-%H%M%S).pgdump"
   log "tabbyTally: a copy first, because the update changes its database for good"
   ./compose.sh tabbytally stop web worker reader
   if ! { sudo install -d -m 700 "$COPIES" \
