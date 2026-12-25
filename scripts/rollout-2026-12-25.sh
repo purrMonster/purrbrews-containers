@@ -37,6 +37,7 @@ pinned() {  # pinned <app> [commit]: the app's own image line
   git -C "$ROOT" show "${2:-HEAD}:$file" | grep -oE 'ghcr\.io/purrmonster/[^ ]+' | head -n1 || true
 }
 running() { sudo docker inspect -f '{{.Config.Image}}' "$1" 2>/dev/null || true; }
+box_of()  { if [[ "$1" == traefik-edge ]]; then echo traefik; else echo "$1"; fi; }   # its container
 short()   { local s="${1%@*}"; printf '%s' "${s##*/}"; }
 
 update() {  # update <app> [container]: only if it runs here and its image or settings changed
@@ -160,9 +161,9 @@ check() {
   local app now want
   note "checkout: $(git -C "$ROOT" rev-parse --short HEAD), main: $(git -C "$ROOT" rev-parse --short origin/main)"
   for app in $(apps_of "$NODE"); do
-    now="$(running "$app")"; want="$(pinned "$app" origin/main)"
-    [[ -n "$want" ]] || { note "$app: ${now:+running}${now:-not running}"; continue; }
-    if [[ -z "$now" ]]; then note "$app: not running (main pins $(short "$want"))"
+    now="$(running "$(box_of "$app")")"; want="$(pinned "$app" origin/main)"
+    if [[ -z "$want" ]]; then note "$app: $([[ -n "$now" ]] && echo set up || echo not set up)"
+    elif [[ -z "$now" ]]; then note "$app: not set up (main pins $(short "$want"))"
     elif [[ "$now" == "$want" ]]; then note "$app: $(short "$now"), up to date"
     else note "$app: $(short "$now"), main pins $(short "$want")"; fi
   done
@@ -189,7 +190,7 @@ back() {
     sudo cat "$copy" | sudo docker exec -i tabbytally-postgres pg_restore -U postgres -d tabbytally --exit-on-error
   fi
   for app in $(apps_of "$NODE"); do
-    [[ -z "$(running "$app")" ]] || ./compose.sh "$app" up -d --force-recreate --wait --wait-timeout 180
+    [[ -z "$(running "$(box_of "$app")")" ]] || ./compose.sh "$app" up -d --force-recreate --wait --wait-timeout 180
   done
   mv "$STATE" "$STATE.undone-$(date +%s)"
   log "$NODE is back on $old.${copy:+ The copy stays in $COPIES.}"

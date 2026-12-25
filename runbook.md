@@ -144,6 +144,34 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-25 — Rollout of the 24 and 25 December releases, prepared
+
+**What.** tabbyTally goes from 0.1.1 to 0.6.0 and luwak from 0.2.2 to 0.3.1 (the pins). PR 139 (backup times) and PR 140 (purrCafe's
+new settings) are merged into this branch. `scripts/rollout-2026-12-25.sh` puts all of it on a node; the same line works on each.
+Nothing on a node changed.
+
+**Why a script.** Four nodes need their steps in the right order, and tabbyTally's update changes its database for good. The script copies
+that database first, updates only what is set up already, and `--back` returns a node to where it was.
+
+**Order.** sieve (makes the token), cellar (asks for it), grinder, percolator. mochaPot has nothing to do.
+
+**Not in it yet**, because no release exists: purrCafe 1.2.0, persianPerch 0.2.0 and meowmery's new pages. Each needs its tag, then its pin
+here; then the same script runs again. pourOver was never set up on grinder, and meowGram's work is on `release/r2.1`, not released.
+
+**Evidence**, in a sandbox standing in for each node, with the published images and made-up settings. grinder: 0.1.1 with one person went to
+0.6.0 (migrations 7 to 11) and back to 7 from the copy, with the person still there; a second run changed nothing; a copy that couldn't be
+written stopped the update and started the app again. sieve: Gatus took a reading with the token (200) and refused another (401).
+percolator: purrCafe's `main` image started healthy with the new settings. cellar: the check ran without a repository to look at.
+
+**Not checked.** The nodes, real ufw (a stand-in answered), real mailboxes, luwak answering through Claude, and cellar's readings
+arriving at sieve. percolator's nightly backup and cellar's check failed on 2026-12-23, cause unknown.
+
+**How to undo.** `--back` on the node, then revert here. The firewall rule for percolator on grinder stays until it is deleted by hand.
+
+**Where we stopped / next step.** The owner merges, then runs the script node by node.
+
+— Claude
+
 ## 2026-12-24 — purrCafe: settings for tabbyTally and luwak
 
 **What.** purrCafe's stack gained `TALLY_URL`, `LUWAK_URL` and luwak's speak key, two shortcuts, and a firewall rule on grinder
