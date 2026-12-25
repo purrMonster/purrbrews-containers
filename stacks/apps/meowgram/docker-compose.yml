@@ -14,10 +14,10 @@
 # backend checks every request's JWT against Authelia's /jwks.json.
 # Nothing is published: Traefik is the only way in (meowGram's AGENTS.md), and
 # Postgres sits on this project's private network only.
-# Image tags checked 2026-10-23 (2.0.0, R2).
+# Image tags checked 2026-12-25.
 services:
   server:
-    image: ghcr.io/purrmonster/meowgram-server:2.0.0@sha256:cca1dab2a7e54f8274cbf28d14a2632aab8cfa9aaa59ac1287b591373eae9010
+    image: ghcr.io/purrmonster/meowgram-server:3.0.0@sha256:b45dd710f358cbb8cff5baee890eb8591c02019d983bdcaadc256061f5fde2ff
     container_name: meowgram-server
     restart: unless-stopped
     depends_on:
@@ -51,9 +51,8 @@ services:
       # off, people sign in exactly as before.
       BOT_BASIC_AUTH_ENABLED: "false"
       # 3.0.0 (v3) adds photos and videos, kept in Immich, and alerts for iPhones
-      # through ntfy.sh. Both off until their secret is in place (README, "3.0.0");
-      # 2.0.0 ignores these settings. Immich is on grinder, so it's reached by
-      # its own name; the key never leaves this server.
+      # through ntfy.sh. Both off until their secret is in place (README, "3.0.0").
+      # Immich is on grinder, so it's reached by its own name; the key never leaves this server.
       MEDIA_ENABLED: ${MEOWGRAM_MEDIA_ENABLED:-false}
       IMMICH_API_URL: https://immich.${DOMAIN}/api
       IMMICH_API_KEY_FILE: /run/secrets/immich-api-key
@@ -86,7 +85,7 @@ services:
       - traefik.docker.network=proxy
 
   web:
-    image: ghcr.io/purrmonster/meowgram-web:2.0.0@sha256:fef3726e421410225266539f0242ab777ecdd4374f2f697776571bf3d1125251
+    image: ghcr.io/purrmonster/meowgram-web:3.0.0@sha256:b33b57b7a60360444c71245890610651e7a10b1c6de6cddce2a2a40ebb384b98
     container_name: meowgram-web
     restart: unless-stopped
     depends_on:
