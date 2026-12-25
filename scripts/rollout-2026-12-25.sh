@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 #
 # rollout-2026-12-25.sh: puts the releases of 24 and 25 December on the node it runs on.
-# The same line works on every node; it finds out which one it is. Order and reasons: runbook.md, 2026-12-25.
+# The same line works on every node; it finds out which one it is. Run it on the nodes in this order:
+#   1. sieve       makes GATUS_BACKUP_TOKEN, which cellar asks for
+#   2. cellar      sends its backup times to Gatus on sieve
+#   3. grinder     opens its firewall for percolator and prints CAFE_LUWAK_SPEAK_KEY, which percolator asks for
+#   4. percolator  updates purrCafe, which reads luwak on grinder
+# If sieve and cellar have to wait, grinder can go alone; only purrCafe's backup times stay empty.
 #
 #   bash rollout.sh                 update this node to GitHub's main (shows what changes, asks first)
 #   bash rollout.sh <full commit>   the same, to one reviewed commit
@@ -11,7 +16,8 @@
 #
 # Run as barista, not with sudo. Safe to run again: what is up to date stays as it is, and tabbyTally is
 # copied before its database changes. Only apps that run already are updated; nothing else is started.
-# --back on grinder puts tabbyTally's copy back, so whatever was typed in since then is lost.
+# --back on grinder puts tabbyTally's copy back, so whatever was typed in since then is lost. It leaves grinder's
+# firewall rule for percolator in place: sudo ufw status numbered, then sudo ufw delete <n>, removes it.
 #
 set -Eeuo pipefail
 
@@ -206,7 +212,7 @@ main() {
       --check) mode=check ;;
       --back) mode=back ;;
       --with-perch) PERCH=true ;;
-      -h|--help) sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+      -h|--help) sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
       *) [[ "$1" =~ ^[0-9a-f]{40}$ ]] || die "unknown option or not a full commit: $1"; want="$1" ;;
     esac
     shift
