@@ -18,8 +18,10 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 
 ## Bring-up
 
-The image is private and stays so (owner, 2026-12-24). grinder has a token for it; if a download is refused, run
-`sudo docker login ghcr.io` there again, with a token that can only read packages. Then, as `barista` in `/opt/purrbrews/nodes/grinder`, on a reviewed commit:
+The image is public on GHCR (checked 2026-12-25), so grinder needs no login to pull it. The owner asked for a
+private image on 2026-12-24, but GitHub doesn't let a package that was once public go private again; its code is the
+public tabbyTally repository, so nothing extra is exposed. A private image would need a new package name. A token
+from an earlier `sudo docker login ghcr.io` on grinder does no harm. Then, as `barista` in `/opt/purrbrews/nodes/grinder`, on a reviewed commit:
 
 ```bash
 ./compose.sh tabbytally up -d --wait
