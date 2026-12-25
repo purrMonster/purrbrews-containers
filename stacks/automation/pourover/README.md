@@ -22,9 +22,13 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked
    `llm_api_group` only. Authelia already lets that group through to `llm.${DOMAIN}`
    with Basic auth.
 2. **Vikunja token per person.** Each person signs in to Vikunja → Settings → API tokens →
-   new token with tasks, projects and labels (read and write). Note their user id too.
-3. **Optional: ntfy.** A topic per person and a token that may write it (sieve's ntfy).
-   Blank skips ntfy; replies still come back in meowGram.
+   new token with these permissions: projects (read all); labels (read all, create); tasks
+   (read all, create, update, delete); tasks labels (create); tasks assignees (create).
+   A token can't look up its own user id; list the ids on percolator with
+   `sudo docker exec vikunja /app/vikunja/vikunja user list`.
+3. **ntfy.** A topic name per person (needed: the config won't render without one) and,
+   optionally, a token that may write it (sieve's ntfy). Without the token nothing is
+   delivered there; replies still come back in meowGram.
 4. **meowGram:** leave its four questions blank until meowGram's bot API ships. Without it
    pourOver runs and answers `/inbound`, but nobody can text it yet.
 
@@ -43,7 +47,7 @@ sudo ./firewall.sh                 # the Gatus rule
 ```bash
 curl -s localhost:8790/healthz                       # {"status":"ok","db":true}
 sudo docker logs pourover --tail 20                  # no "meowgram" thread while its URL is blank
-. pourover/secrets.env.local
+. ../../stacks/automation/pourover/secrets.env.local
 curl -s localhost:8790/inbound -H "X-Pourover-Token: $POUROVER_INBOUND_TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{\"sender\":\"$POUROVER_USER_A_MEOWGRAM\",\"text\":\"what's due today\"}"
