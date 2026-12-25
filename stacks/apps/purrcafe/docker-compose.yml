@@ -52,6 +52,15 @@ services:
       MAIL_IMAP_HOST: ${CAFE_MAIL_IMAP_HOST}
       MAIL_IMAP_PORT: 993
       MAIL_PROVIDER_NAME: ${CAFE_MAIL_PROVIDER_NAME}
+      # tabbyTally on grinder, by its public name: it answers to no other from here.
+      # Each person's key goes in Café's Settings, not here. Needs image 1.2.0.
+      TALLY_URL: https://tabbytally.${DOMAIN}
+      # luwak on grinder, straight to its port (stacks/ai/luwak/firewall lets
+      # percolator in). The speak key opens the counts-only briefing and nothing
+      # else. Blank = no briefing. Needs image 1.2.0.
+      LUWAK_URL: http://${GRINDER_LAN_IP}:8791
+      LUWAK_SPEAK_KEY: ${CAFE_LUWAK_SPEAK_KEY}
+      LUWAK_WALL: ${CAFE_LUWAK_WALL:-false}
       # Gatus's API route on sieve (Basic auth through Authelia, like
       # persianPerch). Blank authorization = the fleet panel says "set up".
       GATUS_URL: https://gatus-api.${DOMAIN}

@@ -12,7 +12,7 @@ published image like any other.
 | URL | `https://cafe.${DOMAIN}` — `/wall` for the kiosk |
 | Auth | Authelia ForwardAuth: admins + household; the wall group on this host only |
 | Data | `/srv/data/purrcafe/data` (encrypted mailboxes, budget cache), `/srv/data/purrcafe/config/home.json` |
-| Secrets | `CAFE_APP_ENCRYPTION_KEY` (generated); optional tokens for Home Assistant, Actual and Gatus |
+| Secrets | `CAFE_APP_ENCRYPTION_KEY` (generated); optional tokens for Home Assistant, Actual, Gatus and luwak |
 
 ## How it's wired
 
@@ -20,6 +20,8 @@ published image like any other.
 |---|---|---|
 | Home | Home Assistant on cellar | `http://${CELLAR_LAN_IP}:8123` with a token (like persianPerch) |
 | Budget | Actual Budget, here | `http://actualbudget:5006` on `proxy`; read-only |
+| Money | tabbyTally on grinder | `https://tabbytally.${DOMAIN}`; each person's own briefing key, typed in *Settings* |
+| Today | luwak on grinder | `http://${GRINDER_LAN_IP}:8791` with its speak key; counts only, for admins |
 | Inbox | each person's own IMAP mailbox | `CAFE_MAIL_IMAP_HOST`; each person connects their own in *Settings* |
 | Fleet | Gatus on sieve | `https://gatus-api.${DOMAIN}`, Basic auth through Authelia (like persianPerch) |
 | Shortcuts | [`services.json`](services.json) | tracked; hostnames only, `admin: true` hides a tile from the household |
@@ -53,7 +55,13 @@ Then, one panel at a time (each: fill in, `./setup-secrets.sh`, `./compose.sh pu
 3. **Fleet.** An LLDAP service account in `perch_api_group` only (a cat breed
    name), then its name and password at the setup prompt. `secrets.hook` builds
    the header.
-4. **Wall.** In LLDAP, a group named `CAFE_WALL_GROUP` (`.env.local`) and a
+4. **Money** (image 1.2.0 or later). In Café, *Settings → Your tabbyTally*: your briefing key. A person has one key
+   at a time and luwak uses yours, so enter the one luwak has (`LUWAK_TALLY_KEY` in grinder's
+   `ai/luwak/secrets.env.local`). A new key would cut luwak off.
+5. **Today** (image 1.2.0 or later). On grinder `sudo ./firewall.sh` lets percolator reach luwak. Then answer
+   `CAFE_LUWAK_SPEAK_KEY` at the setup prompt with luwak's `LUWAK_SPEAK_KEY`, never its `LUWAK_API_KEY`.
+   `CAFE_LUWAK_WALL=true` in `.env.local` also shows it on the wall.
+6. **Wall.** In LLDAP, a group named `CAFE_WALL_GROUP` (`.env.local`) and a
    kiosk account in that group **and nothing else**: any household or admin
    membership gives it personal data. Authelia lets that group into this host only.
 
