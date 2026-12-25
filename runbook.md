@@ -157,12 +157,15 @@ either can change without the other. The two share one key and its spending cap,
 0 writes from questions, median 1.73 s. The pass mark is 90%. This file, rendered and run in a sandbox with the pinned LiteLLM
 version and a stand-in for Venice, sent each name to its own model.
 
-**Not checked.** The new name on grinder itself. pourOver isn't up yet.
+pourOver's image goes from 0.1.0 to 0.1.1 in the same change: the meowGram 2.0.0 fixes, and a reached spending cap no longer
+answers with an error. Digest read from GHCR after the owner published the release (2026-12-25).
+
+**Not checked.** The new name and image on grinder itself. pourOver isn't up yet.
 
 **How to undo.** Revert this commit, `./setup-secrets.sh`, then recreate litellm (and pourover, if it is up).
 
 **Where we stopped / next step.** On grinder: `./render-configs.sh`, then `./compose.sh litellm up -d --force-recreate --wait`
-(chat is away for up to a minute). Then pourOver 0.1.1's digest here, and its bring-up.
+(chat is away for up to a minute). Then pourOver's bring-up (its README).
 
 — Claude
 
