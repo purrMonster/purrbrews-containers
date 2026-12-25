@@ -55,10 +55,10 @@ Then, one panel at a time (each: fill in, `./setup-secrets.sh`, `./compose.sh pu
 3. **Fleet.** An LLDAP service account in `perch_api_group` only (a cat breed
    name), then its name and password at the setup prompt. `secrets.hook` builds
    the header.
-4. **Money** (image 1.2.0 or later). In Café, *Settings → Your tabbyTally*: your briefing key. A person has one key
+4. **Money**. In Café, *Settings → Your tabbyTally*: your briefing key. A person has one key
    at a time and luwak uses yours, so enter the one luwak has (`LUWAK_TALLY_KEY` in grinder's
    `ai/luwak/secrets.env.local`). A new key would cut luwak off.
-5. **Today** (image 1.2.0 or later). On grinder `sudo ./firewall.sh` lets percolator reach luwak. Then answer
+5. **Today**. On grinder `sudo ./firewall.sh` lets percolator reach luwak. Then answer
    `CAFE_LUWAK_SPEAK_KEY` at the setup prompt with luwak's `LUWAK_SPEAK_KEY`, never its `LUWAK_API_KEY`.
    `CAFE_LUWAK_WALL=true` in `.env.local` also shows it on the wall.
 6. **Wall.** In LLDAP, a group named `CAFE_WALL_GROUP` (`.env.local`) and a
