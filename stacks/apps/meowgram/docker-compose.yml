@@ -50,6 +50,17 @@ services:
       # are auth changes (meowGram docs/releases/release-2/rollout.md). With it
       # off, people sign in exactly as before.
       BOT_BASIC_AUTH_ENABLED: "false"
+      # 3.0.0 (v3) adds photos and videos, kept in Immich, and alerts for iPhones
+      # through ntfy.sh. Both off until their secret is in place (README, "3.0.0");
+      # 2.0.0 ignores these settings. Immich is on grinder, so it's reached by
+      # its own name; the key never leaves this server.
+      MEDIA_ENABLED: ${MEOWGRAM_MEDIA_ENABLED:-false}
+      IMMICH_API_URL: https://immich.${DOMAIN}/api
+      IMMICH_API_KEY_FILE: /run/secrets/immich-api-key
+      # The hosted ntfy.sh, not sieve's: the owner's choice (2026-12-24).
+      NTFY_ENABLED: ${MEOWGRAM_NTFY_ENABLED:-false}
+      NTFY_BASE_URL: https://ntfy.sh
+      NTFY_TOPIC_KEY_FILE: /run/secrets/ntfy-topic-key
     volumes:
       - ${DATA_DIR}/meowgram/secrets:/run/secrets:ro
     # The image's own check, spelled out. 127.0.0.1, not localhost: busybox
