@@ -4,7 +4,7 @@
 # 2026-11-23 (owner), for its disk; sign-in and mail stay on percolator.
 services:
   paperless:
-    image: ghcr.io/paperless-ngx/paperless-ngx:3.5.0@sha256:8c1e2c4e0abb50576c7a09f062ed581e2d955e298a302e1e196a35338639005e
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3@sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517
     container_name: paperless
     restart: unless-stopped
     depends_on:
