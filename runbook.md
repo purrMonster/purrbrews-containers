@@ -146,7 +146,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 
 ## 2026-12-25 — Rollout of the 24 and 25 December releases, prepared
 
-**What.** tabbyTally goes from 0.1.1 to 0.6.0 and luwak from 0.2.2 to 0.3.1 (the pins). PR 139 (backup times) and PR 140 (purrCafe's
+**What.** tabbyTally goes from 0.1.1 to 0.6.0, luwak from 0.2.2 to 0.3.1 and meowmery from 0.1.0 to 0.2.0, its new pages (the pins). PR 139 (backup times) and PR 140 (purrCafe's
 new settings) are merged into this branch. `scripts/rollout-2026-12-25.sh` puts all of it on a node; the same line works on each.
 Nothing on a node changed.
 
@@ -155,7 +155,7 @@ that database first, updates only what is set up already, and `--back` returns a
 
 **Order.** sieve (makes the token), cellar (asks for it), grinder, percolator. mochaPot has nothing to do.
 
-**Not in it yet**, because no release exists: purrCafe 1.2.0, persianPerch 0.2.0 and meowmery's new pages. Each needs its tag, then its pin
+**Not in it yet**, because no release exists: purrCafe 1.2.0 and persianPerch 0.2.0. Each needs its tag, then its pin
 here; then the same script runs again. pourOver was never set up on grinder, and meowGram's work is on `release/r2.1`, not released.
 
 **Evidence**, in a sandbox standing in for each node, with the published images and made-up settings. grinder: 0.1.1 with one person went to
@@ -163,7 +163,7 @@ here; then the same script runs again. pourOver was never set up on grinder, and
 written stopped the update and started the app again. sieve: Gatus took a reading with the token (200) and refused another (401).
 percolator: purrCafe's `main` image started healthy with the new settings. cellar: the check ran without a repository to look at.
 
-**Not checked.** The nodes, real ufw (a stand-in answered), real mailboxes, luwak answering through Claude, and cellar's readings
+**Not checked.** meowmery 0.2.0 on this stack: its digest is from the release run, which passed its tests. The nodes, real ufw (a stand-in answered), real mailboxes, luwak answering through Claude, and cellar's readings
 arriving at sieve. percolator's nightly backup and cellar's check failed on 2026-12-23, cause unknown.
 
 **How to undo.** `--back` on the node, then revert here. The firewall rule for percolator on grinder stays until it is deleted by hand.
