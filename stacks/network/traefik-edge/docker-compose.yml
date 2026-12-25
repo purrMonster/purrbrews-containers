@@ -53,6 +53,8 @@ services:
       NODE: ${NODE:-sieve}
       # Authelia on percolator, on its own published port (see README.md).
       AUTHELIA_URL: http://${PERCOLATOR_LAN_IP:?}:9091
+      # The one address that may post backup readings to Gatus.
+      CELLAR_LAN_IP: ${CELLAR_LAN_IP:?}
     ports:
       - "80:80"
       - "443:443"

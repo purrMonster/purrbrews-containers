@@ -163,6 +163,36 @@ with purrCafe 1.2.0.
 
 — Claude
 
+## 2026-12-24 — Backup times for purrCafe's backup card
+
+**What.** cellar's morning backup check now also sends each node's last backup time, and the Drive copy's, to Gatus on sieve.
+purrCafe's backup card reads them from there. New: `GATUS_BACKUP_TOKEN` (made on sieve, pasted on cellar), six
+`external-endpoints` in Gatus, one route in sieve's Traefik, `GATUS_BACKUP_KEYS` for purrCafe. Nothing on a node changed.
+
+**Why.** The card had a fixed "No backup monitor is connected" text (owner asked for real times, 2026-12-24). Through Gatus,
+because purrCafe already reads it: no new service, no new account, no SSH key.
+
+**What it opens.** `POST` to `gatus-api.${DOMAIN}/api/v1/endpoints/backup_*/external` skips Authelia. Traefik lets in only
+cellar's address, and Gatus still wants the token. The worst a stolen token does is a false time on the card.
+
+**Evidence**, in a sandbox: real Gatus 5.38.0 and Traefik 3.7.19 with this repo's config. A push from the allowed address got
+200, a wrong token 401, another address 403, and other API paths still went to Authelia. Gatus also starts without the
+new token, which matters because it reloads its config by itself after a pull. The check ran against a real restic repository
+with fresh, old and missing backups (new test).
+
+**Not checked.** Any node. persianPerch also reads Gatus and will see six endpoints that update once a day.
+
+**How to undo.** Blank `GATUS_BACKUP_TOKEN` on cellar stops the sending. Reverting the commit removes the rest; then recreate
+Gatus and Traefik on sieve.
+
+**Where we stopped / next step** (owner):
+
+- [ ] sieve, then cellar: the steps in the Gatus and restic READMEs
+- [ ] purrCafe: merge its half, release it, then change the image pin here and `./compose.sh purrcafe up -d` on percolator. Its
+  Gatus account has to be set up too (purrcafe/README.md, step 3), or the card stays unavailable
+
+— Claude
+
 ## 2026-12-24 — tabbyTally 0.1.1
 
 **What.** The image goes from 0.1.0 to 0.1.1: a connection check before a mailbox is saved, counts and a sync state for each

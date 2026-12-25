@@ -60,6 +60,24 @@ address. It can't open a shell, forward a port or see another folder. It can
 delete snapshots, which no SFTP setup can stop; Drive's 30-day undo is the answer
 to that.
 
+## The readings purrCafe shows
+
+After its checks, `check-freshness.sh` sends Gatus on sieve one reading per node and one for the
+Drive copy, and purrCafe's backup card shows them. A node's time is the older of its last `files`
+snapshot and its newest dump (for cellar, also the store's `dumps` snapshot). Something that
+couldn't be checked isn't sent, so the card keeps the last known time and says "No recent check".
+
+Gatus stamps a reading with its own clock, so the backup's age goes in the `duration` field and
+purrCafe subtracts it. Gatus's own page therefore shows the age as a "response time".
+
+To turn it on, after sieve has its side ([Gatus's README](../../monitoring/gatus/README.md#backup-readings)):
+
+1. on sieve: `grep ^GATUS_BACKUP_TOKEN= ../../stacks/monitoring/gatus/secrets.env.local`;
+2. on cellar: `./setup-secrets.sh`, and paste the value (without `GATUS_BACKUP_TOKEN=`) when it asks;
+3. on cellar: `sudo ../../stacks/backup/restic/check-freshness.sh`. No "couldn't send" line means it worked.
+
+A failed send never fails the check or its ntfy alert. Blank token = nothing is sent.
+
 ## Tying it together
 
 Commands below run from the node's folder, `/opt/purrbrews/nodes/<node>`; the

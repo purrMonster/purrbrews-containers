@@ -68,6 +68,10 @@ services:
       FLEET_NODES: ${CAFE_FLEET_NODES}
       # Gatus keys are <group>_<name>, lowercased (sieve/gatus/config/config.yaml, Fleet).
       GATUS_FLEET_KEYS: '{"percolator":"fleet_percolator","cellar":"fleet_cellar","mochaPot":"fleet_mochapot","grinder":"fleet_grinder"}'
+      # The backup card: cellar's morning check posts these to Gatus (sieve/gatus
+      # config.yaml, external-endpoints). Needs a purrCafe newer than 1.1.0;
+      # older ones ignore it.
+      GATUS_BACKUP_KEYS: '{"sieve":"backup_sieve","percolator":"backup_percolator","cellar":"backup_cellar","mochaPot":"backup_mochapot","grinder":"backup_grinder","Google Drive copy":"backup_drive"}'
     volumes:
       # Saved mailboxes (encrypted) and the budget cache.
       - ${DATA_DIR}/purrcafe/data:/app/data
