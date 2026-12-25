@@ -127,7 +127,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] **Open (design bug):** the OIDC client secrets of apps on grinder (Immich, Paperless; OpenCloud to check) are generated twice: percolator's `setup-secrets.sh` makes one to hash for Authelia, grinder's makes its own for the app, so they differ. For now the app takes percolator's value by hand (Immich in its UI; Paperless by editing grinder's `paperless/secrets.env.local` and recreating). Fix: keep cross-node clients' plaintext beside Authelia, as Home Assistant's already is (`authelia/secrets.conf`), and have the apps' READMEs copy it from there; correct Immich's README, which points at grinder's copy
 - [ ] Pi-hole's admin page at `pihole.${DOMAIN}/admin/` answered with Pi-hole's own 403 "Access denied" (owner, 2026-11-26 13:50 IST): through Authelia and Traefik fine, but Pi-hole v6 only serves its UI for its own name. Fix: `FTLCONF_webserver_domain: pihole.${DOMAIN}` (this commit); on sieve after the pull, `./compose.sh pihole up -d --force-recreate` and reload. Not yet confirmed
 - [ ] grinder: LiteLLM healthy and `llm.${DOMAIN}` refusing a request without credentials; Open WebUI answering; Immich up with its ML, port 3003 unreachable from other nodes; OpenCloud and Paperless signing in through Authelia; Paperless's test mail arrives (the bundle built from the copied `ca.crt`)
-- [ ] pourOver's planning tried against the cloud model before it is switched on
+- [x] pourOver's planning tried against the cloud model before it is switched on: Gemma 4 31B on Venice, 50 messages, 90% exact, 0 wrong deletes (owner's output, 2026-12-25; entry below)
 - [ ] CrowdSec or not in front of Immich, OpenCloud and Paperless on grinder, before their tunnel routes go live (owner)
 - [ ] A second disk in mochaPot for the growing data (Karakeep, Traccar, FitTrackee) (owner, 2026-11-24): one of the two Seagate 1 TB HDDs, if it passes the long SMART test. Check first that the x360 laptop has a 2.5" bay (the board does). That leaves one HDD for the offline copies, so no turn-taking: decide how the offline copy works with one disk. Then mount it (for example `/srv/bulk`) and point the three apps' data folders at it
 - [ ] Traccar: the phone's server changed to mochaPot, `http://192.168.1.13:5055` (owner, when Traccar comes up; it moved there 2026-11-24)
@@ -160,6 +160,28 @@ skipped, 1 failed (`test_repo_node_folders_hosts_as_root`), which fails the same
 **How to undo.** Revert, then `./compose.sh purrcafe pull && ./compose.sh purrcafe up -d` on percolator.
 
 **Where we stopped / next step.** The owner deploys it, then follows `stacks/apps/purrcafe/README.md`, Bring up, 4 and 5.
+## 2026-12-25 — pourOver gets its own model in LiteLLM
+
+**What.** LiteLLM answers to a second model name, `pourover`: Gemma 4 31B on Venice (`google-gemma-4-31b-it`), on the same
+endpoint and key as `default`. pourOver's stack now asks for that name, and `POUROVER_LLM_MODEL` is gone. `default`, which
+Open WebUI uses, doesn't change.
+
+**Why.** Gemma passed pourOver's eval; the chat model (`venice-uncensored`) hasn't been through it. Keeping them apart means
+either can change without the other. The two share one key and its spending cap, and so does luwak (owner, 2026-12-24).
+
+**Evidence.** The owner's run on grinder, through a temporary LiteLLM: 50 messages, 100% valid, 90% exact, 0 wrong deletes,
+0 writes from questions, median 1.73 s. The pass mark is 90%. This file, rendered and run in a sandbox with the pinned LiteLLM
+version and a stand-in for Venice, sent each name to its own model.
+
+pourOver's image goes from 0.1.0 to 0.1.1 in the same change: the meowGram 2.0.0 fixes, and a reached spending cap no longer
+answers with an error. Digest read from GHCR after the owner published the release (2026-12-25).
+
+**Not checked.** The new name and image on grinder itself. pourOver isn't up yet.
+
+**How to undo.** Revert this commit, `./setup-secrets.sh`, then recreate litellm (and pourover, if it is up).
+
+**Where we stopped / next step.** On grinder: `./render-configs.sh`, then `./compose.sh litellm up -d --force-recreate --wait`
+(chat is away for up to a minute). Then pourOver's bring-up (its README).
 
 — Claude
 

@@ -1,7 +1,7 @@
 # pourOver
 
-Text a task in meowGram; it lands in Vikunja, filed properly. A local model on roastery
-turns the message into a plan, pourOver checks it and files it with the sender's own Vikunja
+Text a task in meowGram; it lands in Vikunja, filed properly. A cloud model (Gemma on
+Venice, through LiteLLM) turns the message into a plan, pourOver checks it and files it with the sender's own Vikunja
 token, and replies. Vikunja does everything after that: reminders (CalDAV to the phones),
 repeats, sharing. Source, design and tests: [purrMonster/pourOver](https://github.com/purrMonster/pourOver).
 
@@ -12,7 +12,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked
 |---|---|
 | Image | `ghcr.io/purrmonster/pourover`, pinned by tag and digest, published by pourOver's release workflow |
 | Port | `:8790` → 8000, for Gatus on sieve only (`./firewall`) |
-| Talks to | Vikunja (percolator), llama-swap via `llm.${DOMAIN}` (roastery), ntfy (sieve), meowGram's bot API once it exists |
+| Talks to | Vikunja (percolator), LiteLLM via `llm.${DOMAIN}` (this node; model name `pourover`), ntfy (sieve), meowGram's bot API once it exists |
 | Data | `/srv/data/pourover/pourover.db` (SQLite, WAL): command log, pending confirms, queue, meowGram cursor |
 
 ## Before the first up
@@ -50,7 +50,7 @@ curl -s localhost:8790/inbound -H "X-Pourover-Token: $POUROVER_INBOUND_TOKEN" \
 ```
 
 The last one reads Vikunja as person A and lists their tasks without changing anything.
-Then one write, which proves the model path end to end (roastery must be awake):
+Then one write, which proves the model path end to end (it calls Venice):
 
 ```bash
 curl -s localhost:8790/inbound -H "X-Pourover-Token: $POUROVER_INBOUND_TOKEN" \
@@ -63,7 +63,7 @@ The reply names the project, the due time and the reminder; the task is in Vikun
 
 ## Things worth knowing
 
-- **roastery asleep or gaming:** messages that need the model wait in the queue (6 h), a
+- **LiteLLM or Venice down, or the key's spending cap reached:** messages that need the model wait in the queue (6 h), a
   message with a time goes straight to Inbox, and queued results arrive on ntfy.
 - **401 from the model** means the service account or its password is wrong, or it isn't in
   `llm_api_group`. pourOver says so in its reply instead of queueing.
