@@ -44,7 +44,7 @@ done
 [[ "$SAMPLE" =~ ^[0-9]+$ ]] || die "--files takes a number"
 # The newest Postgres client reads every older dump format, so one image
 # checks every node's dumps. Pinned like everything else.
-PG_IMAGE=postgres:18.7@sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc
+PG_IMAGE=postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
 
 restic_env
 if [[ "$FROM" == drive ]]; then
