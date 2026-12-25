@@ -192,7 +192,7 @@ back() {
     [[ -z "$(running "$app")" ]] || ./compose.sh "$app" up -d --force-recreate --wait --wait-timeout 180
   done
   mv "$STATE" "$STATE.undone-$(date +%s)"
-  log "$NODE is back on $old. The copy stays in $COPIES."
+  log "$NODE is back on $old.${copy:+ The copy stays in $COPIES.}"
 }
 
 main() {
