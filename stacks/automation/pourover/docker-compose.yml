@@ -20,7 +20,7 @@
 # from config/users.yaml.template, so no person's name is ever in this repo.
 services:
   pourover:
-    image: ghcr.io/purrmonster/pourover:0.1.0@sha256:dd0fcb4912334483fc818e83f0def8ffc867d649f53836cca9edffef7eadfc87
+    image: ghcr.io/purrmonster/pourover:0.1.1@sha256:728e85f8845d619b305f98c0558ae8f5859a79be5f8fa131e360d6ff16582a48
     container_name: pourover
     restart: unless-stopped
     read_only: true
@@ -55,7 +55,7 @@ services:
       # so pourOver itself is unchanged). LiteLLM or the provider down = pourOver queues what
       # needs the model, files timed messages to Inbox, and sends the queued results to ntfy later.
       LLM_URL: https://llm.${DOMAIN}
-      LLM_MODEL: ${POUROVER_LLM_MODEL}
+      LLM_MODEL: pourover
       LLM_USER: ${POUROVER_LLM_USER}
       LLM_PASSWORD: ${POUROVER_LLM_PASSWORD}
       LLM_TIMEOUT_S: ${POUROVER_LLM_TIMEOUT_S}

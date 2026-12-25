@@ -7,7 +7,7 @@ LLMs that ran on roastery until the 2026-11 rebuild (`runbook.md`, 2026-11-16).
 |---|---|
 | On this node | `http://litellm:4000/v1` on the `proxy` network (Open WebUI uses this) |
 | From other machines | `https://llm.${DOMAIN}/v1`, LAN only, Basic auth as a service account in `llm_api_group` |
-| Model name to ask for | `default` |
+| Model names to ask for | `default`; `pourover` is pourOver's own, set in `config/config.yaml.template` |
 | Data | none: no database, nothing to back up |
 
 ## Before the first up

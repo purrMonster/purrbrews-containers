@@ -1,8 +1,10 @@
 # Rendered by the node's ./render-configs.sh into config/config.yaml (gitignored).
 #
-# One model name for every app: "default". Apps ask for that, and this file
-# decides which model answers, so changing provider or model is a setting and
-# a recreate, with no app touched.
+# Two model names, both on the same endpoint and key. "default" is for every app:
+# this file decides which model answers, so changing provider or model is a
+# setting and a recreate, with no app touched. "pourover" is pourOver's own,
+# because the model that is nice to chat with isn't the one that files tasks
+# correctly.
 #
 # The provider isn't chosen yet (runbook, 2026-11-17), so this speaks the
 # OpenAI API to whatever endpoint LLM_UPSTREAM_API_BASE names: OpenAI itself or
@@ -13,6 +15,14 @@ model_list:
   - model_name: default
     litellm_params:
       model: openai/${LLM_UPSTREAM_MODEL}
+      api_base: ${LLM_UPSTREAM_API_BASE}
+      api_key: os.environ/LLM_UPSTREAM_API_KEY
+  # Passed pourOver's eval on 2026-12-25 (runbook). Venice only: the part after
+  # the colon is Venice's own way to leave out its system prompt and the thinking.
+  # Any other model has to pass that eval first.
+  - model_name: pourover
+    litellm_params:
+      model: "openai/google-gemma-4-31b-it:include_venice_system_prompt=false&disable_thinking=true"
       api_base: ${LLM_UPSTREAM_API_BASE}
       api_key: os.environ/LLM_UPSTREAM_API_KEY
 
