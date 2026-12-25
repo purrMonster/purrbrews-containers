@@ -144,6 +144,28 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-25 — meowGram to 3.0.0
+
+**What.** The server and web images go from 2.0.0 to 3.0.0, together. Photos and alerts stay switched off
+(the 2026-12-24 settings entry). Nothing on a node changed.
+
+**Before `up` on percolator:** stop the server, take the dump and copy it off (the stack's README, "Upgrades"). 3.0.0 moves
+the database from schema 6 to 10 when it starts, and 2.0.0 can't start on that.
+
+**Evidence.** Both digests read from GHCR on 2026-12-25. meowGram's release run built
+them from the tag `v3.0.0` after its full verification passed. Tests here: 115 passed, 12 skipped, 1 failed
+(`test_repo_node_folders_hosts_as_root`), which fails the same way on `main` in this sandbox.
+
+**Not checked.** The published images were not run: this sandbox can't download them. Nor percolator, a real iPhone or a real Immich.
+
+**How to undo.** Before `up`: revert. After it: meowGram's `deploy/scripts/return_to_2.0.0.sql`, only until the first message in
+a group, then revert. After that message, only the dump. Reverting this commit alone isn't enough.
+
+**Where we stopped / next step.** The owner merges, takes the dump and updates percolator, then follows meowGram's
+`docs/releases/release-3/rollout.md`.
+
+— Claude
+
 ## 2026-12-25 — purrCafe 1.2.0
 
 **What.** The image goes from 1.1.0 to 1.2.0, pinned by tag and digest: panels for tabbyTally and luwak, more kinds of home
