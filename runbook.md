@@ -144,6 +144,22 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-24 — purrCafe: settings for tabbyTally and luwak
+
+**What.** purrCafe's stack gained `TALLY_URL`, `LUWAK_URL` and luwak's speak key, two shortcuts, and a firewall rule on grinder
+that lets percolator reach luwak's port. Nothing on a node changed.
+
+**Why.** The owner asked for both apps in the dashboard. The image pinned here, 1.1.0, ignores the new settings; the panels come
+with purrCafe 1.2.0.
+
+**Evidence.** The tests that ran before still pass. `test_repo_node_folders_hosts_as_root` fails in this sandbox with and without the change.
+
+**Not checked.** Any node. That a container on percolator reaches grinder's Traefik and port 8791.
+
+**How to undo.** Revert, then delete the percolator rule on grinder (`sudo ufw status numbered`, `sudo ufw delete <n>`).
+
+**Where we stopped / next step.** The owner releases purrCafe 1.2.0; then its digest is pinned here, and the steps are in
+`stacks/apps/purrcafe/README.md`, Bring up, 4 and 5.
 ## 2026-12-24 — meowGram: settings for 3.0.0, all off
 
 **What.** `stacks/apps/meowgram` can turn on photos through Immich and iPhone alerts through ntfy.sh, with two switches in

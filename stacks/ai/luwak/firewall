@@ -1,4 +1,5 @@
-# luwak's port, for two machines only. People reach luwak through Open WebUI.
+# luwak's port, for three machines only. People reach luwak through Open WebUI.
 # A `route` rule matches the container port (8000), not the published one (8791).
 route tcp 8000 $SIEVE_LAN_IP    # luwak health check from Gatus on sieve
+route tcp 8000 $PERCOLATOR_LAN_IP   # the counts-only briefing, asked for by purrCafe on percolator
 route tcp 8000 $CELLAR_LAN_IP   # the spoken briefing, asked for by Home Assistant on cellar
