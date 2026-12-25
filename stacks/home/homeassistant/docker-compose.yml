@@ -16,7 +16,7 @@
 # notes, bump the tag (Dependabot does), pull, up. Postgres stays on 16.
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.11.2@sha256:493a07e8f6530fc640223f4a0a5248f20a61ca2f718bb1d31efbf08a2c5ea28f
+    image: ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
     container_name: homeassistant
     network_mode: host
     # Explicit, because Docker copies the host's resolv.conf once, at create
