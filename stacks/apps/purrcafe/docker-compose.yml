@@ -5,10 +5,10 @@
 # like any other. Behind Authelia ForwardAuth: the app reads who you are from
 # Remote-User / Remote-Groups and refuses any request that didn't come from
 # Traefik (AUTH_TRUSTED_PROXY_CIDRS, written by prepare.sh).
-# Image tag checked 2026-10-14.
+# Image tag checked 2026-12-25.
 services:
   purrcafe:
-    image: ghcr.io/purrmonster/purrcafe:1.1.0@sha256:da5f7428cfb136c3df2f551a14a757e79d085422aa1d8b18bc85668732c2ee1c
+    image: ghcr.io/purrmonster/purrcafe:1.2.0@sha256:bedf51e06dbba2632b472fcdb18ffcc76f76a8693c0a8dc9536656cc43f49259
     container_name: purrcafe
     restart: unless-stopped
     init: true
@@ -53,11 +53,11 @@ services:
       MAIL_IMAP_PORT: 993
       MAIL_PROVIDER_NAME: ${CAFE_MAIL_PROVIDER_NAME}
       # tabbyTally on grinder, by its public name: it answers to no other from here.
-      # Each person's key goes in Café's Settings, not here. Needs image 1.2.0.
+      # Each person's key goes in Café's Settings, not here.
       TALLY_URL: https://tabbytally.${DOMAIN}
       # luwak on grinder, straight to its port (stacks/ai/luwak/firewall lets
       # percolator in). The speak key opens the counts-only briefing and nothing
-      # else. Blank = no briefing. Needs image 1.2.0.
+      # else. Blank = no briefing.
       LUWAK_URL: http://${GRINDER_LAN_IP}:8791
       LUWAK_SPEAK_KEY: ${CAFE_LUWAK_SPEAK_KEY}
       LUWAK_WALL: ${CAFE_LUWAK_WALL:-false}

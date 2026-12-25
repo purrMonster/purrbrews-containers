@@ -144,6 +144,22 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-25 — purrCafe 1.2.0
+
+**What.** The image goes from 1.1.0 to 1.2.0, pinned by tag and digest: panels for tabbyTally and luwak, more kinds of home
+controls, patched mail libraries and a new look. The settings came with the 2026-12-24 entry below.
+
+**Why.** The owner released it on 2026-12-25 to get the two panels.
+
+**Evidence.** The digest is what ghcr.io returned for tag `1.2.0` after the release workflow passed. purrCafe's own 37 server
+tests pass on the released code. Fleet tests: 115 passed, 12
+skipped, 1 failed (`test_repo_node_folders_hosts_as_root`), which fails the same way on `main` in this sandbox.
+
+**Not checked.** percolator, grinder, and the panels against the real tabbyTally, luwak and Home Assistant.
+
+**How to undo.** Revert, then `./compose.sh purrcafe pull && ./compose.sh purrcafe up -d` on percolator.
+
+**Where we stopped / next step.** The owner deploys it, then follows `stacks/apps/purrcafe/README.md`, Bring up, 4 and 5.
 ## 2026-12-25 — pourOver gets its own model in LiteLLM
 
 **What.** LiteLLM answers to a second model name, `pourover`: Gemma 4 31B on Venice (`google-gemma-4-31b-it`), on the same
@@ -185,6 +201,8 @@ with purrCafe 1.2.0.
 
 **Where we stopped / next step.** The owner releases purrCafe 1.2.0; then its digest is pinned here, and the steps are in
 `stacks/apps/purrcafe/README.md`, Bring up, 4 and 5.
+
+— Claude
 
 ## 2026-12-24 — meowGram: settings for 3.0.0, all off
 
