@@ -217,6 +217,13 @@ pause_for_held() {
   done
 }
 
+# rerun_line: this run as an --apply, with every flag it was given, so a rerun after 01:00 still
+# carries --during-backups and a pruning run still prunes
+rerun_line() {
+  printf '%s --apply%s%s%s%s --to %s' "$0" "${PRUNE:+ $PRUNE}" "${DURING:+ $DURING}" \
+    "${ONLY_NODE:+ --node $ONLY_NODE}" "${ONLY_APPS:+ --only $(printf '%s' "$ONLY_APPS" | tr ' ' ',')}" "${REF:-$TO}"
+}
+
 # ── start ───────────────────────────────────────────────────────────────────
 echo "purrBrews update, $(date '+%Y-%m-%d %H:%M'), log: $LOG"
 [ $APPLY -eq 1 ] && echo "mode: APPLY${ONLY_NODE:+, node $ONLY_NODE}${ONLY_APPS:+, apps $ONLY_APPS}${PRUNE:+, deleting stale firewall rules}"
@@ -265,7 +272,7 @@ if [ $APPLY -eq 0 ]; then
   relay_pass plan
   echo
   echo "Dry run done; nothing changed. To update, the same command with --apply:"
-  echo "  $0 --apply${DURING:+ $DURING}${ONLY_NODE:+ --node $ONLY_NODE}${ONLY_APPS:+ --only $(echo $ONLY_APPS | tr ' ' ',')} --to ${REF:-$TO}"
+  echo "  $(rerun_line)"
   exit 0
 fi
 
@@ -287,7 +294,7 @@ for pair in $UP; do
     *)
       echo
       echo "STOPPED on $node. The nodes after it weren't touched."
-      echo "  carry on after fixing it:  $0 --apply --to $TO"
+      echo "  carry on after fixing it:  $(rerun_line)"
       echo "  or put $node back:         $0 --back --node $node"
       echo "  log: $LOG"
       exit 1 ;;
