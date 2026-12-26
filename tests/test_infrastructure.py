@@ -684,8 +684,13 @@ class Firewall(unittest.TestCase):
 
     def test_cellar_and_bad_tokens(self):
         out = self.dry_run('cellar', 'PROXY_SUBNET=172.30.12.0/24\n')
-        for port in [80, 443, 9120]:
+        for port in [80, 443]:
             self.assertIn(f'route allow proto tcp from 192.168.1.0/24 to any port {port}', out)
+        # Komodo Core: the four other nodes' Periphery agents, not the whole LAN
+        for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
+            self.assertIn(f'route allow proto tcp from {ip} to any port 9120', out)
+        self.assertNotIn('from 192.168.1.0/24 to any port 9120', out)
+        self.assertNotIn('from 192.168.1.12 to any port 9120', out)
         # Scrutiny has no login: only the four collectors, not the whole LAN
         for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
             self.assertIn(f'route allow proto tcp from {ip} to any port 8080', out)
@@ -759,7 +764,7 @@ class Secrets(unittest.TestCase):
         root, directory = self.generate('percolator')
         authelia = (app('authelia', root) / 'secrets.env.local').read_text()
         self.assertRegex(authelia, r'(?m)^AUTHELIA_SESSION_SECRET=[0-9a-f]{64}$')
-        self.assertRegex(authelia, r"(?m)^VAULTWARDEN_OIDC_CLIENT_SECRET_HASH='\$pbkdf2")
+        self.assertRegex(authelia, r"(?m)^IMMICH_OIDC_CLIENT_SECRET_HASH='\$pbkdf2")
         self.assertRegex(authelia, r"(?m)^AUTHELIA_OIDC_JWK_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----\\n")
         lldap = (app('lldap', root) / 'secrets.env.local').read_text()
         password = re.search(r'^LLDAP_ADMIN_PASSWORD=(.*)$', lldap, re.M).group(1)
@@ -1334,6 +1339,25 @@ class FileAndDAVReplacement(unittest.TestCase):
         self.assertEqual(mapping['role_assignment']['oidc_role_mapper']['role_mapping'], [
             {'role_name': 'admin', 'claim_value': '${LLDAP_ADMIN_GROUP}'},
             {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'}])
+
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_enrolment_rule_asks_for_two_factor_on_a_host_nothing_serves(self):
+        # Authelia hides enrolment until some rule asks for two_factor (authelia README,
+        # "Two-factor"). This rule does, for people only, on a host that must stay unrouted.
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        enrol = [i for i, r in enumerate(rules) if r.get('domain') == 'enrol-2fa.${DOMAIN}']
+        everything = next(i for i, r in enumerate(rules) if r.get('domain') == '*.${DOMAIN}')
+        self.assertEqual(len(enrol), 1)
+        self.assertLess(enrol[0], everything, 'the first matching rule wins')
+        self.assertEqual(rules[enrol[0]]['policy'], 'two_factor')
+        self.assertEqual(rules[enrol[0]]['subject'], rules[everything]['subject'])
+        self.assertNotIn('enrol-2fa', Tunnel.routed_hosts(None))
+        self.assertNotIn('enrol-2fa', (app('cloudflared') / 'config' / 'config.yml.template').read_text())
+        # Password-only on purpose: service accounts and the wall screen can't answer a
+        # second factor. A new one_factor rule should be a decision, not a slip.
+        password_only = {r.get('domain') for r in rules if r['policy'] == 'one_factor'}
+        self.assertEqual(password_only, {'opencloud.${DOMAIN}', 'llm.${DOMAIN}', 'gatus-api.${DOMAIN}', 'cafe.${DOMAIN}'})
 
     def test_raw_http_health_checks_speak_http_1_1(self):
         # Chrome's DevTools server rejects HTTP/1.0, so a raw 1.0 probe marks a

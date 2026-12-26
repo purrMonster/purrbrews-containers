@@ -17,7 +17,7 @@ keeps working when sign-in is down.
 
 | App | URL | What it's for |
 |---|---|---|
-| [Komodo](../../stacks/fleet-management/komodo/) | `komodo.${DOMAIN}` (admins), or `:9120` | Container management for the whole fleet (Core, Mongo, cellar's own agent) |
+| [Komodo](../../stacks/fleet-management/komodo/) | `komodo.${DOMAIN}` (admins, signs in with Authelia), or `:9120` through an SSH tunnel | Container management for the whole fleet (Core, Mongo, cellar's own agent) |
 | [Scrutiny](../../stacks/fleet-management/scrutiny/) | `scrutiny.${DOMAIN}` (admins), or `:8080` | SMART disk health; the hub every node's collector reports to |
 | [Home Assistant](../../stacks/home/homeassistant/README.md) | `homeassistant.${DOMAIN}`, or `:8123` | Home automation and the voice assistants' brain; signs in with Authelia itself (OIDC), local account as the break-glass |
 | [ESPHome](../../stacks/home/esphome/) | `esphome.${DOMAIN}` (SSO), or `:6052` | The ESP32 sensors, beside Home Assistant (from grinder, 2026-11-23). Host-networked; user `barista`, `ESPHOME_DASHBOARD_PASSWORD`. The 2.4 GHz WPA2-only SSID must exist before the first sensor is flashed |
@@ -34,14 +34,14 @@ As `barista` in `/opt/purrbrews/nodes/cellar`, once the node is set up (`docs/mi
 ```bash
 ./setup-secrets.sh      # asks for DOMAIN, TRAEFIK_ACME_EMAIL, the two disks, the
                         # Cloudflare token and the Drive client; generates the rest
-sudo ./firewall.sh      # LAN → 80/443 (Traefik), 9120 (Komodo), 8080 (Scrutiny), 8123 (Home Assistant)
+sudo ./firewall.sh      # LAN → 80/443 (Traefik), 8080 (Scrutiny), 8123 (Home Assistant); the other four nodes → 9120 (Komodo)
 ```
 
 Then, in order (`node.conf`), checking each before the next:
 
 | # | Command | Check |
 |---|---|---|
-| 1 | `./compose.sh komodo up -d` | `sudo docker logs komodo-core` starts clean; log in at `http://192.168.1.12:9120` as `barista` with `KOMODO_INIT_ADMIN_PASSWORD` from `komodo/secrets.env.local` |
+| 1 | `./compose.sh komodo up -d` | `sudo docker logs komodo-core` starts clean; from your machine, `ssh -L 9120:127.0.0.1:9120 barista@cellar` and log in at `http://localhost:9120` as `barista` with `KOMODO_INIT_ADMIN_PASSWORD` from `komodo/secrets.env.local` |
 | 2 | `./compose.sh scrutiny up -d` | both disks listed at `http://192.168.1.12:8080` |
 | 3 | `./compose.sh traefik up -d` | certificates issued in `sudo docker logs traefik`; `https://komodo.${DOMAIN}` asks for an Authelia login |
 | 4 | `./compose.sh homeassistant up -d` | migration plan phase 7, once Authelia exists: onboarding at `http://192.168.1.12:8123`, then the [configuration.yaml steps](../../stacks/home/homeassistant/README.md#configurationyaml) (`trusted_proxies` is `172.30.12.0/24`) |
@@ -60,15 +60,26 @@ Then, in order (`node.conf`), checking each before the next:
   `komodo-periphery/keys/`, and an onboarding key from Komodo's UI (Settings →
   onboarding) for its first connect. Scrutiny collectors just need
   `CELLAR_LAN_IP`, which is in `stacks/fleet.env`.
-- **Two ways into Komodo and Scrutiny, on purpose.** Through Traefik they sit behind
-  Authelia (admins only). The published ports skip Traefik and Authelia, so they
-  still work when percolator is down: Komodo has its own login there, Scrutiny has
-  none at all. The firewall keeps both ports to the LAN.
+- **Scrutiny has two ways in, on purpose.** Through Traefik it sits behind
+  Authelia (admins only); the published port skips both, so it still works when
+  percolator is down. It has no login at all, and the firewall keeps it to the LAN.
+- **Komodo's 9120 is for the agents only.** The firewall lets in sieve, percolator,
+  mochaPot and grinder (their Periphery agents dial in), nothing else on the LAN.
+  People use `komodo.${DOMAIN}`.
 - **Komodo is root on every node.** Its Periphery agents have the Docker socket.
   Treat `KOMODO_JWT_SECRET`, `KOMODO_WEBHOOK_SECRET` and the admin password like a
   root SSH key. Registration is off; there's only the one admin.
-- **Komodo stays on local login.** Authelia could front it with OIDC, but when
-  Authelia is broken Komodo is exactly what I'll want to reach.
+- **Komodo: sign-in and break-glass.** It signs in with Authelia (OIDC, client
+  `komodo`, admins only; registration stays off, so only an account that linked
+  its Authelia login from its own profile gets in). The local login stays on as
+  the break-glass until an OIDC login has worked, then goes off with
+  `KOMODO_LOCAL_AUTH=false` in `.env.local`. When Authelia or Traefik is down:
+  set `KOMODO_LOCAL_AUTH=true` (or `KOMODO_OIDC_ENABLED=false`) in `.env.local`,
+  `./compose.sh komodo up -d --force-recreate komodo-core`, then
+  `ssh -L 9120:127.0.0.1:9120 barista@cellar` from your machine (over the
+  tailnet too) and open `http://localhost:9120`. That path needs only SSH and
+  sudo on cellar, not Authelia. OIDC can't sign in through the tunnel: its
+  callback is `https://komodo.${DOMAIN}/auth/oidc/callback`.
 - **Mongo 5+ needs AVX.** cellar has it. Check `grep avx /proc/cpuinfo` before
   moving Komodo anywhere else.
 

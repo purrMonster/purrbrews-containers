@@ -4,26 +4,35 @@ Password manager, compatible with every Bitwarden app and browser extension.
 
 | | |
 |---|---|
-| Image | `vaultwarden/server:1.37.2` |
+| Image | `vaultwarden/server:1.38.0` |
 | URL | `https://vault.${DOMAIN}` — admin page at `/admin` |
 | Data | `/srv/data/vaultwarden` (SQLite, attachments, icons) |
-| Secrets | `VAULTWARDEN_ADMIN_PASSWORD` (type this at `/admin`) and its Argon2id hash `VAULTWARDEN_ADMIN_TOKEN`; `VAULTWARDEN_OIDC_CLIENT_SECRET` |
+| Secrets | `VAULTWARDEN_ADMIN_PASSWORD` (type this at `/admin`) and its Argon2id hash `VAULTWARDEN_ADMIN_TOKEN` |
 
 ## Sign-in
 
-- **SSO-only (set 2026-09-17):** `SSO_ONLY=true` means the only way in is
-  *Use single sign-on* with Authelia — plain email+master-password login is
-  refused outright. Every household member authenticates via Authelia first.
-- **The master password still decrypts the vault, and always will.**
-  Vaultwarden has no equivalent of Bitwarden Enterprise's Key Connector, so
-  there's no way to remove this prompt — it's the client-side encryption
-  key for the vault, never sent to or seen by the server, so no login
-  method (SSO included) can substitute for it. It's asked for immediately
-  after the Authelia round-trip. "OIDC only" here means OIDC-only
-  *authentication*, not a passwordless vault — the latter isn't something
-  Vaultwarden supports (confirmed 2026-09-17, see Gotchas below).
-- **SSO links to an existing account** when the Authelia email matches the Vaultwarden
-  account's email. LLDAP emails must therefore be real and unique.
+- **Its own login, not Authelia (since 2026-12-26).** Email and master password,
+  in every client. Vaultwarden was SSO-only through Authelia from 2026-09-17 to
+  2026-12-26; that was dropped for two reasons:
+  - **Circular:** the Authelia password is kept in this vault, so a lapsed
+    Authelia session meant needing the vault to open the vault.
+  - **Logouts:** with SSO, Vaultwarden ties each client's session to the
+    identity provider's refresh token. Authelia's lasts 90 minutes by default,
+    so phones and the browser extension were signed out after any idle longer
+    than that, even with the vault timeout on *Never*. The timeout only governs
+    locking; this was the server ending the session.
+- **What protects it now:**
+  - the master password, which is also the vault's client-side encryption key;
+  - each person's own two-step login (*Settings → Security → Two-step login*,
+    an authenticator app), which Vaultwarden checks itself;
+  - `SIGNUPS_ALLOWED=false` once the household's accounts exist, so nobody else
+    can make one, and Vaultwarden's built-in login rate limit;
+  - `/admin` has its own long random password and answers 403 to anything that
+    comes through the Cloudflare tunnel, so it is reachable on the LAN and
+    tailnet only.
+- **Accounts made through SSO keep working.** They have the same email and
+  master password; sign in with those. Vaultwarden's leftover `sso_users` rows
+  are unused.
 
 ## Bring up
 
@@ -44,31 +53,23 @@ Password manager, compatible with every Bitwarden app and browser extension.
 
 - [ ] `https://vault.${DOMAIN}` shows the login page with a valid padlock.
 - [ ] `/admin` accepts `VAULTWARDEN_ADMIN_PASSWORD` from `vaultwarden/secrets.env.local`.
-- [ ] *Use single sign-on* goes to Authelia and back, then asks for the master password.
-- [ ] The plain email+master-password login form no longer works (SSO_ONLY=true) —
-      confirm this deliberately, since it locks out anyone who doesn't have an
-      Authelia account yet.
+- [ ] Email + master password signs in, then asks for the two-step code if it's on.
+- [ ] `https://vault.${DOMAIN}/admin` from a phone on mobile data (through the
+      tunnel) answers 403; from the LAN it shows the admin login.
+- [ ] A client left idle for more than 2 hours is still signed in (the logout bug).
 - [ ] The browser extension syncs; an item added on the phone appears on the laptop.
 - [ ] `/admin` → *SMTP Email Settings* → *Send test email* arrives from
       `Vaultwarden <purrBrews@${DOMAIN}>` (through `../mail-relay`).
 
 ## Gotchas
 
-- **"OIDC only" can't mean passwordless.** Vaultwarden's master password is the
-  vault's client-side encryption key, not just a login credential — the server
-  never sees it and can't decrypt anything without it, so no SSO provider can
-  replace it. Bitwarden Enterprise's Key Connector is the only mechanism that
-  removes this prompt, and Vaultwarden doesn't implement it (checked 2026-09-17
-  against [dani-garcia/vaultwarden discussion #6678](https://github.com/dani-garcia/vaultwarden/discussions/6678)).
-  `SSO_ONLY=true` is as close as it gets: it removes the *other* login door
-  (plain email+password against Vaultwarden itself), so Authelia becomes
-  mandatory, but the master password step after it is permanent.
-- **SSO_ONLY locks out anyone without an Authelia account.** There's no local
-  fallback once it's on — unlike Home Assistant/Paperless, which all
-  keep a native-login break-glass path, Vaultwarden's own login form is now
-  refused entirely. If Authelia is ever down, nobody gets into Vaultwarden
-  either, admin included (the `/admin` page is separate — `ADMIN_TOKEN` still
-  works — but that only manages the instance, not any individual vault).
+- **Don't put it back behind Authelia** (SSO or ForwardAuth on the main route):
+  the vault holds Authelia's password. If SSO is ever wanted again, set
+  `SSO_AUTH_ONLY_NOT_SESSION=true` so the session isn't tied to Authelia's
+  refresh token, and keep the email+password door open.
+- **Settings saved in `/admin` override these environment variables** (they go to
+  `/srv/data/vaultwarden/config.json`). If SSO was ever switched on there, it
+  stays on until that file loses its `sso_` keys.
 - **Bitwarden clients refuse plain HTTP**, so the app is only usable once Traefik's
   certificate is valid and LAN DNS resolves `vault.${DOMAIN}`.
 - **The master password is unrecoverable.** Nobody, including the admin page, can

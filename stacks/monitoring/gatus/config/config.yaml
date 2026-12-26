@@ -431,7 +431,7 @@ endpoints:
     name: vaultwarden
     url: "https://vault.${DOMAIN}/"
     enabled: ${GATUS_WATCH_PERCOLATOR}
-  - <<: *behind-sso
+  - <<: *own-login
     group: "apps: percolator"
     name: vaultwarden admin
     url: "https://vault.${DOMAIN}/admin"

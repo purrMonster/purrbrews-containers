@@ -3,7 +3,7 @@
 # Policy: ${AUTH_POLICY} for human access and OIDC (.env.local AUTH_POLICY).
 # The LLM, OpenCloud and persianPerch (Gatus's API) service accounts use explicit one_factor rules.
 # OpenCloud bot accounts are denied access to other ForwardAuth/OIDC apps.
-# Move human access to two-factor after everyone has enrolled.
+# Move human access to two-factor after everyone has enrolled: README.md, "Two-factor".
 #
 # OpenCloud uses four public PKCE clients and needs no client secret.
 # Adding a confidential OIDC client: add a block below, a `<APP>_OIDC_CLIENT_SECRET hex 64`
@@ -44,6 +44,19 @@ log:
 totp:
   issuer: '${DOMAIN}'
 
+# Passkeys (Face ID, a fingerprint, Windows Hello, a security key) as the
+# second factor. Authelia's defaults already accept a phone or laptop's own
+# sign-in; this only names the site in the browser's prompt and drops the
+# make-and-model request nothing here checks. Sign-in still starts with the
+# password: passkey-only login (enable_passkey_login) stays off.
+webauthn:
+  display_name: 'purrBrews'
+  attestation_conveyance_preference: 'none'
+
+# What Authelia offers first to someone who has enrolled nothing yet. Anyone
+# can switch to One-Time Password on the same page.
+default_2fa_method: 'webauthn'
+
 authentication_backend:
   password_reset:
     disable: false
@@ -70,6 +83,17 @@ access_control:
     - domain_regex: '^.*$'
       subject: ['group:opencloud_bot_accounts']
       policy: deny
+
+    # Enrolment, with no second factor asked for anywhere yet. Authelia hides
+    # One-Time Password and passkeys from everyone until some rule asks for
+    # two_factor, so this rule asks for it on a host nothing serves (no DNS
+    # record, no router, no tunnel route; a test keeps it that way). People
+    # enrol at https://authelia.${DOMAIN}/settings while every real page stays
+    # on ${AUTH_POLICY}. Keep it above the household catch-all, and keep it
+    # after AUTH_POLICY=two_factor: it costs nothing and keeps the way back open.
+    - domain: 'enrol-2fa.${DOMAIN}'
+      subject: ['group:${LLDAP_ADMIN_GROUP}', 'group:${LLDAP_HOUSEHOLD_GROUP}']
+      policy: two_factor
 
     # Dedicated LLDAP service accounts: password authentication for the LLM
     # route only (LiteLLM on grinder).
@@ -110,15 +134,6 @@ access_control:
     - domain: *admin_hosts
       policy: deny
 
-    # Vaultwarden's admin page: same two-rule shape, for one path. Only its
-    # /admin router uses ForwardAuth; the vault itself signs in with OIDC.
-    - domain: 'vault.${DOMAIN}'
-      resources: ['^/admin([/?#].*)?$']
-      subject: ['group:${LLDAP_ADMIN_GROUP}']
-      policy: ${AUTH_POLICY}
-    - domain: 'vault.${DOMAIN}'
-      resources: ['^/admin([/?#].*)?$']
-      policy: deny
     # purrCafe's kiosk account: its /wall view, on this one host. The catch-all
     # below names only admins and household, so default_policy denies it
     # everywhere else. one_factor: a wall screen can't answer a second factor.
@@ -190,6 +205,12 @@ identity_providers:
             subject:
               - 'group:${LLDAP_ADMIN_GROUP}'
               - 'group:${LLDAP_HOUSEHOLD_GROUP}'
+      # Komodo (cellar) is root on every node: admins only.
+      admins:
+        default_policy: deny
+        rules:
+          - policy: ${AUTH_POLICY}
+            subject: ['group:${LLDAP_ADMIN_GROUP}']
     # meowGram's backend checks the access token itself (a JWT, see its
     # client below), so the name it shows people has to be in that token.
     claims_policies:
@@ -300,22 +321,6 @@ identity_providers:
         userinfo_signed_response_alg: 'none'
         token_endpoint_auth_method: 'client_secret_basic'
 
-      - client_id: 'vaultwarden'
-        client_name: 'Vaultwarden'
-        client_secret: '${VAULTWARDEN_OIDC_CLIENT_SECRET_HASH}'
-        public: false
-        authorization_policy: 'household'
-        require_pkce: true
-        pkce_challenge_method: 'S256'
-        redirect_uris:
-          - 'https://vault.${DOMAIN}/identity/connect/oidc-signin'
-        scopes: ['openid', 'offline_access', 'profile', 'email']
-        response_types: ['code']
-        grant_types: ['authorization_code', 'refresh_token']
-        access_token_signed_response_alg: 'none'
-        userinfo_signed_response_alg: 'none'
-        token_endpoint_auth_method: 'client_secret_basic'
-
       - client_id: 'mealie'
         client_name: 'Mealie'
         client_secret: '${MEALIE_OIDC_CLIENT_SECRET_HASH}'
@@ -401,6 +406,27 @@ identity_providers:
         access_token_signed_response_alg: 'none'
         userinfo_signed_response_alg: 'none'
         token_endpoint_auth_method: 'client_secret_post'
+
+      - client_id: 'komodo'
+        client_name: 'Komodo'
+        # On cellar, like Home Assistant: both halves of the secret are in
+        # authelia/secrets.conf and the plaintext is pasted on cellar
+        # (stacks/fleet-management/komodo/secrets.conf). Shape from
+        # Authelia's Komodo guide; registration is off in Komodo, so only an
+        # account that linked this login gets in.
+        client_secret: '${KOMODO_OIDC_CLIENT_SECRET_HASH}'
+        public: false
+        authorization_policy: 'admins'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://komodo.${DOMAIN}/auth/oidc/callback'
+        scopes: ['openid', 'profile', 'email']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        access_token_signed_response_alg: 'none'
+        userinfo_signed_response_alg: 'none'
+        token_endpoint_auth_method: 'client_secret_basic'
 
       - client_id: 'freshrss'
         client_name: 'FreshRSS'
