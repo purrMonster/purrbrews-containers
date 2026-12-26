@@ -5,7 +5,10 @@
 # what an update does there (only running apps the commit changes, a database dump first, health checks).
 #
 #   ./update-fleet.sh                        dry run: what each node would change. Changes nothing
-#   ./update-fleet.sh --apply                update the nodes, one by one, stopping at the first failure
+#   ./update-fleet.sh --apply                update the nodes, one by one, stopping at the first failure.
+#                                            Where a step by hand is due (an app's check prints it), it
+#                                            pauses: do the step, type done, and it checks it on the node
+#                                            before it carries on (or type skip to leave that app for later)
 #   ./update-fleet.sh --node cellar          only that node (with or without --apply)
 #   ./update-fleet.sh --only komodo,scrutiny only those apps
 #   ./update-fleet.sh --to <commit or tag>   a reviewed commit or a release tag (v1.0.0), instead of
@@ -18,8 +21,8 @@
 #                  in through it, and its firewall goes first for Komodo's lockdown. Komodo's sign-in
 #                  needs a secret percolator makes, so Komodo waits: at the end you're offered to paste
 #                  it on cellar and finish Komodo there
-#   2. percolator  LLDAP and Authelia, which the other nodes' apps sign in through. Authelia is held
-#                  until korat (its LLDAP account) and the bot groups exist; it says what to do
+#   2. percolator  LLDAP and Authelia, which the other nodes' apps sign in through. Authelia waits
+#                  until korat (its LLDAP account) and the bot groups exist: the run pauses for that
 #   3. grinder     its apps sign in through percolator (OpenCloud's bot group comes from it)
 #   4. mochaPot    when it answers (it isn't built yet)
 #   5. sieve       the only DNS, last, so a failure anywhere else never leaves the house without it
@@ -41,7 +44,7 @@ LOG_DIR="${PURRBREWS_LOG_DIR:-$HOME/Library/Logs/purrbrews}"
 SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30"
 
 APPLY=0; BACK=0; PRUNE=''; ONLY_NODE=''; ONLY_APPS=''; TO=''
-usage() { sed -n '3,35p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '3,38p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 matches() { [[ "$1" =~ $2 ]]; }   # matches <text> <extended regex>
 
@@ -115,6 +118,42 @@ run_node() {  # run_node <node> <host> <mode> [args...]: output to the screen, t
 }
 
 result_of() { sed -n 's/^@@result //p' "$TMP/$1.out" | tail -n1 | tr -d '\r'; }
+held_of() { sed -n 's/^@@held //p' "$TMP/$1.out" | tr -d '\r' | sort -u | tr '\n' ' ' | sed 's/ $//'; }
+
+offer_setup() {  # offer_setup <node> <host>: answer what the node waits for in ./setup-secrets.sh over ssh -t
+  local node="$1" host="$2" pending answer
+  pending="$(sed -n 's/^@@pending //p' "$TMP/$node.out" | tr -d '\r')"
+  [ -n "$pending" ] && [ -t 0 ] || return 0
+  echo "$node waits for input:"; printf '%s\n' "$pending" | sed 's/^/  - /'
+  echo "(Each question above says where its value comes from. If that's a node not updated yet, answer n:"
+  echo " the app that needs it waits, and you're asked again at the end.)"
+  printf 'Open ./setup-secrets.sh on %s now? [y/N] ' "$node" >&3
+  read -r answer
+  [ "$answer" = y ] || [ "$answer" = Y ] || return 0
+  echo "(interactive session on $node, not logged)"
+  ssh -t -o ConnectTimeout=10 "$SSH_USER@$host" \
+    "cd /opt/purrbrews && git fetch -q --tags origin && { git merge-base --is-ancestor $TO origin/main || git tag --points-at $TO | grep -q '^v'; } && bash <(git show $TO:scripts/update-node.sh) setup $TO" >&3 2>&4
+}
+
+# pause_for_held <node> <host>: a step by hand is due (the node printed it). Wait for it, check it on the
+# node by updating just those apps again (their checks run again), and carry on once they pass; or skip.
+pause_for_held() {
+  local node="$1" host="$2" apps answer
+  [ -t 0 ] || return 0
+  while [ "$(result_of "$node")" = held ]; do
+    apps="$(held_of "$node")"
+    [ -n "$apps" ] || return 0
+    echo
+    echo "PAUSED on $node: $apps wait(s) for the step(s) printed above."
+    offer_setup "$node" "$host"
+    printf 'Type done once the steps are done (it checks them, then carries on), or skip to leave %s for later: ' "$apps" >&3
+    read -r answer
+    case "$answer" in
+      done) run_node "$node" "$host" apply $PRUNE $apps ;;
+      *) echo "left for later: $apps"; return 0 ;;
+    esac
+  done
+}
 
 # ── start ───────────────────────────────────────────────────────────────────
 echo "purrBrews update, $(date '+%Y-%m-%d %H:%M'), log: $LOG"
@@ -176,23 +215,12 @@ HELD=''
 for pair in $UP; do
   node="${pair%%=*}"; host="${pair#*=}"
   printf '\n────────── %s (%s): update\n' "$node" "$host"
-  pending="$(sed -n 's/^@@pending //p' "$TMP/$node.out" | tr -d '\r')"
-  if [ -n "$pending" ] && [ -t 0 ]; then
-    echo "$node needs input first:"; printf '  %s\n' "$pending" | sed 's/^  /  - /'
-    echo "(Its questions above say where each value comes from. If that's a node not updated yet, answer n:"
-    echo " the apps that need it are held, and you finish them later with --node $node --only <app>.)"
-    printf 'Open ./setup-secrets.sh on %s now? [y/N] ' "$node" >&3
-    read -r answer
-    if [ "$answer" = y ] || [ "$answer" = Y ]; then
-      echo "(interactive session on $node, not logged)"
-      ssh -t -o ConnectTimeout=10 "$SSH_USER@$host" \
-        "cd /opt/purrbrews && git fetch -q --tags origin && { git merge-base --is-ancestor $TO origin/main || git tag --points-at $TO | grep -q '^v'; } && bash <(git show $TO:scripts/update-node.sh) setup $TO" >&3 2>&4
-    fi
-  fi
+  offer_setup "$node" "$host"
   run_node "$node" "$host" apply $PRUNE $ONLY_APPS
+  pause_for_held "$node" "$host"
   case "$(result_of "$node")" in
     done|partial) ;;
-    held) HELD="$HELD $node:$(sed -n 's/^@@held //p' "$TMP/$node.out" | tr -d '\r' | tr '\n' ',' | sed 's/,$//')" ;;
+    held) HELD="$HELD $node:$(held_of "$node" | tr ' ' ',')" ;;
     *)
       echo
       echo "STOPPED on $node. The nodes after it weren't touched."
@@ -210,15 +238,11 @@ if [ -n "$HELD" ] && [ -t 0 ]; then
     node="${h%%:*}"; apps="$(printf '%s' "${h#*:}" | tr ',' ' ')"
     host="$(printf '%s\n' $NODES | sed -n "s/^$node=//p")"
     run_node "$node" "$host" plan $apps > /dev/null
-    pending="$(sed -n 's/^@@pending //p' "$TMP/$node.out" | tr -d '\r')"
-    [ -n "$pending" ] || continue
-    echo; echo "$node still waits for:"; printf '%s\n' "$pending" | sed 's/^/  - /'
-    printf 'Open ./setup-secrets.sh on %s to answer, then finish %s? [y/N] ' "$node" "$apps" >&3
-    read -r answer; [ "$answer" = y ] || [ "$answer" = Y ] || continue
-    echo "(interactive session on $node, not logged)"
-    ssh -t -o ConnectTimeout=10 "$SSH_USER@$host" \
-      "cd /opt/purrbrews && bash <(git show $TO:scripts/update-node.sh) setup $TO" >&3 2>&4
+    grep -q '^@@pending ' "$TMP/$node.out" || continue
+    echo; echo "Back to $node for $apps, now that the nodes it needed have run."
+    offer_setup "$node" "$host"
     run_node "$node" "$host" apply $apps
+    pause_for_held "$node" "$host"
     [ "$(result_of "$node")" = held ] || HELD="$(printf '%s\n' $HELD | grep -v "^$node:" | tr '\n' ' ')"
   done
 fi

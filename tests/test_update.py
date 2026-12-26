@@ -249,7 +249,7 @@ class NodeUpdate(unittest.TestCase):
         self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
         to = self.commit('komodo 2')
         self.git('checkout', '-q', '--detach', self.base)
-        self.assertIn('GATED', self.node('plan', to, check=0).stdout)
+        self.assertIn('@@hold komodo', self.node('plan', to, check=0).stdout)
         out = self.node('apply', to, check=2)
         self.assertIn('KOMODO_UPGRADE_READY=2', out.stderr + out.stdout)
         self.assertNotIn('NOT-A-CHECK', out.stderr + out.stdout)
@@ -263,6 +263,34 @@ class NodeUpdate(unittest.TestCase):
         out = self.node('apply', to, check=0).stdout
         self.assertIn('@@verify-failed homeassistant', out)
         self.assertIn('refuses the token', out)
+
+    def test_a_required_question_for_an_app_not_running_doesnt_stop_setup(self):
+        # pourOver isn't running on grinder: its unanswered questions are for its own first setup
+        self.write('stacks/g/idle/secrets.conf', 'IDLE_USER  prompt the account\n')
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('idle asks')
+        self.git('checkout', '-q', '--detach', self.base)
+        plan = self.node('plan', to, check=0).stdout
+        self.assertNotIn('@@pending', plan)
+        self.assertIn('not needed now (not running here; their own first setup asks): idle', plan)
+        self.node('apply', to, check=0)
+        self.assertIn('setup-secrets.sh', self.calls_list())
+
+    def test_the_dry_run_asks_the_apps_checks_as_they_are_at_the_new_commit(self):
+        # Authelia showed as a plain update in the first dry run; its check only exists at the new commit
+        self.write('stacks/g/traefik/update-check.sh',
+                   '. "$(dirname "$0")/../../_lib/common.sh"\n'
+                   'grep -q KORAT "$(dirname "$0")/secrets.env.local" || { echo "  traefik: korat missing"; exit 3; }\n', 0o755)
+        self.write('stacks/g/traefik/docker-compose.yml', 'services:\n  x:\n    image: traefik:v3.7.23\n')
+        to = self.commit('check')
+        self.git('checkout', '-q', '--detach', self.base)
+        (self.root / 'stacks/g/traefik/secrets.env.local').write_text('ADMIN=1\n')
+        plan = self.node('plan', to, check=0).stdout
+        self.assertIn('@@hold traefik', plan)
+        self.assertIn('korat missing', plan)
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+        (self.root / 'stacks/g/traefik/secrets.env.local').write_text('KORAT=1\n')
+        self.assertNotIn('@@hold', self.node('plan', to, check=0).stdout, 'it reads the node\'s settings as they are')
 
     # ── firewall ────────────────────────────────────────────────────────────
     UFW = textwrap.dedent('''\
@@ -297,6 +325,22 @@ class NodeUpdate(unittest.TestCase):
         self.git('checkout', '-q', '--detach', self.base)
         self.node('apply', to, check=0)
         self.assertFalse([c for c in self.calls_list() if c.startswith('ufw --force')])
+
+    def test_pruning_runs_the_firewall_step_first_even_when_no_list_changed(self):
+        # sieve: the voice satellite's rule was relabelled long ago and firewall.sh never re-ran
+        (self.work / 'ufw-status').write_text(self.UFW)
+        self.write('stacks/g/komodo/firewall', 'route tcp 9120 $SIEVE_LAN_IP  # komodo periphery on sieve\n')
+        self.commit('relabelled earlier')
+        self.base = self.git('rev-parse', 'HEAD')
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('komodo 2')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.node('apply', to, '--prune-firewall', check=0)
+        calls = self.calls_list()
+        deletes = [c for c in calls if c.startswith('ufw --force delete')]
+        self.assertIn('firewall.sh', calls)
+        self.assertTrue(deletes)
+        self.assertLess(calls.index('firewall.sh'), calls.index(deletes[0]))
 
     # ── back ────────────────────────────────────────────────────────────────
     def test_back_recreates_on_the_old_commit_but_leaves_a_migrated_database_alone(self):
@@ -379,6 +423,40 @@ class FleetFromTheMac(unittest.TestCase):
 
     def test_back_needs_one_node(self):
         self.assertEqual(self.fleet('--back').returncode, 1)
+
+    def test_a_step_by_hand_pauses_the_run_then_is_checked_before_it_carries_on(self):
+        """Run in a terminal (a pty), as from the Mac: held on the first apply, done after the pause."""
+        import pty
+        import select
+        stub(self.bin / 'ssh', f'''
+            for a in "$@"; do last="$a"; done
+            case "$last" in
+              true) exit 0 ;;
+              *rev-parse*) echo {self.SHA} ;;
+              bash\\ -s*) cat > /dev/null; echo "$last" | cut -d' ' -f4- >> "$WORK/runs"
+                         case "$last" in
+                           *' plan '*) echo '@@result planned' ;;
+                           *' apply '*) n=$(cat "$WORK/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$WORK/n"
+                                        if [ "$n" = 0 ]; then echo '  authelia: korat missing'; echo '@@held authelia'; echo '@@result held'
+                                        else echo '@@result done'; fi ;;
+                         esac ;;
+            esac
+            ''')
+        master, slave = pty.openpty()
+        env = dict(self.env, PURRBREWS_NODES='percolator=192.168.1.11')
+        proc = subprocess.Popen([BASH, str(FLEET_SCRIPT), '--apply'], stdin=slave, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, env=env)
+        os.close(slave)
+        os.write(master, f'{self.PW}\nyes\ndone\n'.encode())
+        out, _ = proc.communicate(timeout=30)
+        os.close(master)
+        out = out.decode()
+        self.assertEqual(proc.returncode, 0, out)
+        self.assertIn('PAUSED on percolator: authelia', out)
+        runs = [r.strip() for r in (self.work / 'runs').read_text().split('\n') if r.strip()]
+        self.assertEqual(runs, [f'plan {self.SHA}', f'apply {self.SHA}', f'apply {self.SHA} authelia'])
+        self.assertIn('All nodes done', out)
+        self.assertNotIn('Held for later', out)
 
     def test_the_node_side_hands_the_password_to_sudo_and_runs_the_commit_s_script(self):
         """The boot text, run through bash as ssh would on a node, with git standing in for the checkout."""

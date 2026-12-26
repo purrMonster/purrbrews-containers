@@ -30,7 +30,8 @@ steps() {
        the old line is gone):
          sed -i '/^AUTHELIA_LDAP_PASSWORD=/d' /opt/purrbrews/stacks/identity/authelia/secrets.env.local
          cd /opt/purrbrews/nodes/percolator && ./setup-secrets.sh
-    3. From the Mac: update-fleet.sh --apply --node percolator --only authelia
+    3. Type done where the update paused: it checks these again before Authelia goes ahead.
+       (Skipped it? Later: update-fleet.sh --apply --node percolator --only authelia)
 STEPS
 }
 
