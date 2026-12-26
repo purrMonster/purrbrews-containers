@@ -15,7 +15,8 @@ sign-ins against it; nothing else talks to it directly.
 
 | Name | Kind | Purpose |
 |---|---|---|
-| `admin` | built-in LLDAP admin | manages the directory; Authelia binds as it |
+| `admin` | built-in LLDAP admin | manages the directory; nothing binds as it |
+| `korat` | bot | Authelia's LDAP bind account: `service_accounts` + `lldap_password_manager` only |
 | `purrbrews_admins` | group | Traefik dashboard, admin in Mealie |
 | `purrbrews_household` | group | may sign in to every app |
 | `barista` | person | created by `lldap-bootstrap.sh`, in both groups |
@@ -73,14 +74,19 @@ and upload the JPEG on the user's page in the LLDAP UI.
 | User | Breed | Prop | Job |
 |---|---|---|---|
 | `scottishfold` | Scottish Fold | reading glasses, open book | Radicale's LDAP reader (`lldap_strict_readonly`) |
+| `korat` | Korat | a brass key | Authelia's LDAP bind account (`lldap_password_manager`) |
 
 ## Gotchas
 
 - **`LLDAP_LDAP_USER_PASS` only applies to a new database.** To change the admin
-  password later, change it in the UI, then put the same value in both
-  `lldap/secrets.env.local` (`LLDAP_ADMIN_PASSWORD`) and
-  `authelia/secrets.env.local` (`AUTHELIA_LDAP_PASSWORD`), render, and recreate
-  Authelia.
+  password later, change it in the UI, then put the same value in
+  `lldap/secrets.env.local` (`LLDAP_ADMIN_PASSWORD`). Authelia no longer uses it.
+- **korat, Authelia's bind account.** Create it in the UI with a long random
+  password, in `service_accounts` and `lldap_password_manager` only (that group
+  can reset other users' passwords, which Authelia's reset flow needs, and
+  nothing else; never `lldap_admin`). Paste the password into percolator's
+  `authelia/secrets.env.local` as `AUTHELIA_LDAP_PASSWORD`, render, and
+  recreate Authelia. To rotate it, change it in the UI and repeat.
 - **Losing `LLDAP_KEY_SEED` invalidates every stored password.** It's in the node's
   secrets file; back that up with the data.
 - **Break-glass:** if Traefik or Authelia is broken, reach the UI over SSH:

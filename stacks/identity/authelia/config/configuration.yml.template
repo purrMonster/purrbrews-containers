@@ -65,7 +65,11 @@ authentication_backend:
     implementation: 'lldap'
     address: 'ldap://lldap:3890'
     base_dn: '${LDAP_BASE_DN}'
-    user: 'uid=admin,ou=people,${LDAP_BASE_DN}'
+    # korat: Authelia's own bind account, in service_accounts and
+    # lldap_password_manager (enough for password reset, nothing else), so
+    # Authelia's config can't run the directory as admin could.
+    # LLDAP README, "Bots and service accounts".
+    user: 'uid=korat,ou=people,${LDAP_BASE_DN}'
     password: '${AUTHELIA_LDAP_PASSWORD}'
 
 identity_validation:

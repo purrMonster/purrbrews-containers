@@ -768,7 +768,8 @@ class Secrets(unittest.TestCase):
         self.assertRegex(authelia, r"(?m)^AUTHELIA_OIDC_JWK_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----\\n")
         lldap = (app('lldap', root) / 'secrets.env.local').read_text()
         password = re.search(r'^LLDAP_ADMIN_PASSWORD=(.*)$', lldap, re.M).group(1)
-        self.assertIn(f'AUTHELIA_LDAP_PASSWORD={password}', authelia)
+        # Authelia binds as korat, never with the LLDAP admin's password.
+        self.assertNotIn(f'AUTHELIA_LDAP_PASSWORD={password}', authelia)
         traefik = (app('traefik-ingress', root) / 'secrets.env.local').read_text()
         self.assertIn('CF_DNS_API_TOKEN=REPLACE_ME', traefik)
         self.assertEqual((app('vaultwarden', root) / 'secrets.env.local').stat().st_mode & 0o777, 0o600)
@@ -1400,6 +1401,15 @@ class FileAndDAVReplacement(unittest.TestCase):
             headers = dynamic['http']['middlewares']['security-headers']['headers']
             self.assertEqual(headers['stsSeconds'], 31536000, name)
             self.assertTrue(headers['contentTypeNosniff'], name)
+
+    def test_authelia_binds_as_korat_not_the_directory_admin(self):
+        cfg = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        ldap = cfg['authentication_backend']['ldap']
+        self.assertTrue(ldap['user'].startswith('uid=korat,'), ldap['user'])
+        spec = (app('authelia') / 'secrets.conf').read_text()
+        self.assertNotIn('LLDAP_ADMIN_PASSWORD', spec)
+        self.assertTrue((app('lldap') / 'avatars/korat.svg').exists())
+        self.assertTrue((app('lldap') / 'avatars/korat.jpg').exists())
 
     def test_dav_reader_is_separate_and_household_scoped(self):
         import configparser
