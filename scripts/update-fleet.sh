@@ -112,6 +112,7 @@ git -C "$r" merge-base --is-ancestor "$sha" origin/main 2>/dev/null || git -C "$
 git -C "$r" show "$sha:scripts/update-node.sh" > "$d/update-node.sh" 2>/dev/null \
   || { echo "$sha has no scripts/update-node.sh; merge its pull request first"; echo '@@result refused'; exit 3; }
 case "$mode" in
+  relay-list) bash "$d/update-node.sh" relay-list "$sha" < /dev/null ;;
   back|relay-*) PURRBREWS_RELAY_VALUE="$PURRBREWS_RELAY_VALUE" bash "$d/update-node.sh" "$mode" "$@" < /dev/null ;;
   *) bash "$d/update-node.sh" "$mode" "$sha" "$@" < /dev/null ;;
 esac
@@ -156,7 +157,9 @@ relay_pass() {
       case " $UP " in *" $snode=$shost "*) ;; *) echo "  $node $app $key: $snode isn't reachable, left as it is"; continue ;; esac
       want="$(run_quiet "$shost" '' relay-get "$sapp" "$skey" | sed -n 's/^@@value //p')"
       have="$(run_quiet "$host" '' relay-get "$app" "$key" | sed -n 's/^@@value //p')"
-      if [ -z "$want" ] || [ "$want" = "-" ]; then
+      if { [ -z "$want" ] || [ "$want" = "-" ]; } && [ "$how" = plan ]; then
+        echo "  $node $app $key: $snode makes it during the update ($sapp $skey), then it's carried over"
+      elif [ -z "$want" ] || [ "$want" = "-" ]; then
         echo "  $node $app $key: $snode hasn't made it yet ($sapp $skey); it's carried on the next run"
       elif [ "$want" = "$have" ]; then
         echo "  $node $app $key: already the same as on $snode"

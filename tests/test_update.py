@@ -371,6 +371,16 @@ class NodeUpdate(unittest.TestCase):
         self.assertTrue((self.root / 'stacks/g/komodo/secrets.env.local.before-relay').exists())
         self.assertIn('compose.sh komodo up -d --force-recreate --wait --wait-timeout 300', self.calls_list())
 
+    def test_the_dry_run_lists_what_the_target_commit_carries_before_the_checkout_moves(self):
+        start = self.git('rev-parse', 'HEAD')
+        self.write('stacks/g/komodo/secrets.conf', 'KOMODO_JWT  hex 64\nKOMODO_OIDC  from percolator authelia KOMODO_OIDC_CLIENT_SECRET\n')
+        target = self.commit('from')
+        self.git('checkout', '-q', '--detach', start)   # the node is still on its old commit
+        self.assertNotIn('@@relay', self.node('relay-list', check=0).stdout)
+        listed = self.node('relay-list', target, check=0).stdout
+        self.assertIn('@@relay komodo KOMODO_OIDC percolator authelia KOMODO_OIDC_CLIENT_SECRET', listed)
+        self.assertEqual(self.git('rev-parse', 'HEAD'), start, 'listing moves nothing')
+
     def test_a_prepare_step_says_what_it_would_do_in_the_dry_run_and_does_it_on_apply(self):
         self.write('stacks/g/traefik/update-prepare.sh',
                    '[ "$2" = --dry-run ] && { echo "  traefik (prepare): would create korat"; exit 10; }\n'

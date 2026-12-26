@@ -10,7 +10,7 @@
 #   update-node.sh setup <commit>            check out <commit> and run ./setup-secrets.sh, for settings
 #                                            that have to be typed or pasted (needs a terminal)
 #   update-node.sh back                      the apps this update changed, back on the commit before it
-#   update-node.sh relay-list | relay-get <app> <KEY> | relay-set <app> <KEY>
+#   update-node.sh relay-list [<commit>] | relay-get <app> <KEY> | relay-set <app> <KEY>
 #                                            values made on another node (see "values made on one node")
 # apply also takes --prune-firewall (below) and --during-backups: a one-off override of the backup
 # window that waits for a running nightly backup and pauses this node's backup timers meanwhile.
@@ -671,19 +671,35 @@ node_names() {  # this node's APPS and TOOLS, one per line
   )
 }
 
+# relay_list [commit]: the values this node takes from others. With a commit, as that commit asks
+# (the dry run, before the checkout moves there); without, as the checkout asks.
 do_relay_list() {
-  local name dir spec key kind node app src
+  local at="${1:-}" name dir spec key kind node app src
   while IFS= read -r name; do
-    dir="$(dir_of "$name")"
+    if [[ -n "$at" ]]; then
+      dir="$(git_r ls-tree -d --name-only "$at" -- stacks/ | while read -r g; do
+        git_r cat-file -e "$at:$g/$name" 2>/dev/null && { printf '%s' "$g/$name"; break; }; done)"
+    else
+      dir="$(dir_of "$name")"
+    fi
     [[ -n "$dir" ]] || continue
-    for spec in "$ROOT/$dir"/secrets*.conf; do
-      [[ -f "$spec" ]] || continue
+    while IFS= read -r spec; do
       while read -r key kind node app src _; do
         [[ "$kind" == from && -n "$src" ]] && mark "relay $name $key $node $app $src"
-      done < "$spec"
-    done
-  done < <(node_names)
+      done < <(if [[ -n "$at" ]]; then git_r show "$at:$spec"; else cat "$ROOT/$spec"; fi)
+    done < <(if [[ -n "$at" ]]; then git_r ls-tree --name-only "$at" -- "$dir/" | grep '/secrets[^/]*\.conf$' || true
+             else cd "$ROOT" && for f in "$dir"/secrets*.conf; do [[ -f "$f" ]] && printf '%s\n' "$f"; done; fi)
+  done < <(if [[ -n "$at" ]]; then node_names_at "$at"; else node_names; fi)
   mark result listed
+}
+
+node_names_at() {  # node_names_at <commit>: this node's APPS and TOOLS at that commit
+  (
+    APPS=(); TOOLS=()
+    # shellcheck source=/dev/null
+    source <(git_r show "$1:nodes/$NODE/node.conf")
+    printf '%s\n' "${APPS[@]}" "${TOOLS[@]}"
+  )
 }
 
 do_relay_get() {
@@ -733,7 +749,8 @@ main() {
         else refuse "not an app name: $a"; fi
       done ;;
     back) ;;
-    relay-list) ;;
+    relay-list) to="${1:-}"
+      [[ -z "$to" || "$to" =~ ^[0-9a-f]{40}$ ]] || refuse "give the full commit to list at." ;;
     relay-get|relay-set) [[ "${1:-}" =~ ^[a-z0-9-]+$ && "${2:-}" =~ ^[A-Z_][A-Z0-9_]*$ ]] || refuse "usage: $mode <app> <KEY>"
       RELAY_APP="$1"; RELAY_KEY="$2" ;;
     -h|--help|'') sed -n '3,47p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -743,7 +760,7 @@ main() {
   log "$NODE"
   case "$mode" in
     plan) do_plan "$to" ;; apply) do_apply "$to" ;; setup) do_setup "$to" ;; back) do_back ;;
-    relay-list) do_relay_list ;; relay-get) do_relay_get ;; relay-set) do_relay_set ;;
+    relay-list) do_relay_list "$to" ;; relay-get) do_relay_get ;; relay-set) do_relay_set ;;
   esac
 }
 
