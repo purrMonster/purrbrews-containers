@@ -176,6 +176,18 @@ EOF_RELAY
   done
 }
 
+# timers_back <node> <host>: after a run that ended without a word, is the nightly backup timer on?
+# Read-only; prints the command to start it if it isn't.
+timers_back() {
+  local state
+  state="$(ssh $SSH_OPTS "$SSH_USER@$2" "systemctl is-active 'purrbrews-backup@$1.timer'" < /dev/null 2>/dev/null | tail -n1)"
+  case "$state" in
+    active) echo "  $1's backup timer is on." ;;
+    '') echo "  couldn't check $1's backup timer: ssh $SSH_USER@$2 systemctl is-active purrbrews-backup@$1.timer" ;;
+    *) echo "  $1's backup timer is $state. Start it: ssh -t $SSH_USER@$2 sudo systemctl start purrbrews-backup@$1.timer" ;;
+  esac
+}
+
 result_of() { sed -n 's/^@@result //p' "$TMP/$1.out" | tail -n1 | tr -d '\r'; }
 held_of() { sed -n 's/^@@held //p' "$TMP/$1.out" | tr -d '\r' | sort -u | tr '\n' ' ' | sed 's/ $//'; }
 
@@ -283,6 +295,10 @@ for pair in $UP; do
     held) HELD="$HELD $node:$(held_of "$node" | tr ' ' ',')" ;;
     *)
       echo
+      if [ -z "$(result_of "$node")" ]; then
+        echo "$node sent back no result, so the connection probably dropped mid-run."
+        timers_back "$node" "$host"
+      fi
       echo "STOPPED on $node. The nodes after it weren't touched."
       echo "  carry on after fixing it:  $0 --apply --to $TO"
       echo "  or put $node back:         $0 --back --node $node"

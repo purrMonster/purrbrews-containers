@@ -56,7 +56,7 @@ export PURRBREWS_KEEP_IMAGES=1
 
 log()  { printf '\n\033[1;36m==>\033[0m %s\n' "$*"; }
 note() { printf '  %s\n' "$*"; }
-mark() { printf '@@%s\n' "$*"; }
+mark() { [[ "$*" != result\ * ]] || RESULT_MARKED=1; printf '@@%s\n' "$*"; }
 refuse() { printf '\nREFUSED: %s\n' "$*" >&2; mark result refused; exit 3; }
 stop() {   # stop <what failed> [how to look]
   printf '\nSTOPPED: %s\n' "$1" >&2
@@ -66,6 +66,27 @@ stop() {   # stop <what failed> [how to look]
   mark result failed
   exit 1
 }
+
+# Every way out says why and puts paused backup timers back: a failed command names its line, and
+# the end of the run (or a hangup, Ctrl-C or kill) starts the timers again before it exits.
+RESULT_MARKED=0; STOPPED_TIMERS=''
+on_err() {  # on_err <line> <command>
+  [[ $BASH_SUBSHELL -eq 0 ]] || return 0
+  printf '\nSTOPPED: line %s of update-node.sh failed: %s\n' "$1" "$2" >&2
+}
+on_exit() {
+  local code=$?
+  restart_backups
+  if [[ $code -ne 0 && $RESULT_MARKED -eq 0 ]]; then
+    printf 'STOPPED: update-node.sh ended (exit %s) before saying why; see the line above.\n' "$code" >&2
+    mark result failed
+  fi
+}
+trap 'on_err "$LINENO" "$BASH_COMMAND"' ERR
+trap on_exit EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 git_r() { git -C "$ROOT" "$@"; }
 
@@ -313,7 +334,7 @@ rendered_hashes() {  # every rendered config of this node's apps, with its check
     path="$(app_path HEAD "$app")"
     [[ -n "$path" && -d "$ROOT/$path" ]] || continue
     find "$ROOT/$path" -name '*.template' -type f | sort | while IFS= read -r t; do
-      [[ -f "${t%.template}" ]] && printf '%s %s\n' "$app" "$(sha256sum < "${t%.template}" | cut -c1-64)"
+      if [[ -f "${t%.template}" ]]; then printf '%s %s\n' "$app" "$(sha256sum < "${t%.template}" | cut -c1-64)"; fi
     done
   done < <(apps_at HEAD)
   return 0
@@ -356,7 +377,6 @@ hold_backups() {
     sudo systemctl stop "$t" || refuse "couldn't pause $t, so nothing was changed."
     note "paused $t for the update"
   done
-  trap 'restart_backups' EXIT
 }
 
 restart_backups() {
