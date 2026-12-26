@@ -70,7 +70,7 @@ can't read them afterwards. The key is `${DATA_DIR}/komodo/keys/encryption.key`;
 without it the secrets are gone. The nightly backup already takes that folder
 and the database, so they come back together.
 
-1. On cellar, `sudo ./backup.sh` with the old version still running, and check
+1. On cellar, `sudo ./backup.sh nightly` with the old version still running, and check
    that the night's `komodo` dump is there.
 2. `./compose.sh komodo up -d` on cellar. Everyone signs in again once.
 3. On each other node, check that `keys/core.pub` isn't empty (2.4 refuses to
