@@ -58,9 +58,9 @@ and the tunnel's credentials) stays on sieve, is in sieve's backups
 (`cloudflared/backup`), and never enters Git.
 **Before switching:**
 
-1. **Two-factor in Authelia** (`AUTH_POLICY=two_factor` on percolator, after everyone
-   has enrolled). Today it's password-only, which is fine on the LAN and not on the
-   internet.
+1. **Two-factor in Authelia** (`AUTH_POLICY=two_factor` on percolator,
+   `../../identity/authelia/README.md`, "Two-factor"). Check it's on before switching:
+   password-only is fine on the LAN and not on the internet.
 2. **Phone apps.** Immich, OpenCloud, Vaultwarden and the others that sign in with
    OIDC or their own login work through the tunnel as they are. Apps behind the
    Authelia ForwardAuth middleware (Karakeep, FitTrackee, Traccar, Open WebUI,

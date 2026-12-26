@@ -21,9 +21,9 @@ Traefik dashboard here, and the admin UIs on other nodes. Accounts come from LLD
   by a `deny` for the same hosts: Authelia skips a rule whose subject doesn't match,
   so without it the household catch-all would let everyone in.
 - **Pages behind ForwardAuth** that aren't on that list (Homepage): admins + household.
-- **Level:** `AUTH_POLICY` in `.env.local`, `one_factor` to start, `two_factor` once
-  everyone has enrolled a second factor. See Two-factor below: switching earlier locks
-  out whoever hasn't enrolled.
+- **Level:** `AUTH_POLICY` in `.env.local`: `two_factor`, a password and then a passkey or
+  one-time password (Two-factor below). Restore Authelia's database with the node, or
+  everyone registers a device again at their next sign-in, by mailed code.
 
 ## Two-factor
 
