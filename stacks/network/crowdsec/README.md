@@ -5,7 +5,7 @@ CVE probes) and tells the Traefik bouncer plugin which addresses to refuse.
 
 | | |
 |---|---|
-| Image | `crowdsecurity/crowdsec:v1.7.8` |
+| Image | `crowdsecurity/crowdsec:v1.8.3` |
 | URL | none |
 | Ports | none — the plugin reaches `crowdsec:8080` on `proxy` |
 | Data | `/srv/data/crowdsec/{data,config}` |
