@@ -63,6 +63,23 @@ check the app, not just that the container is healthy. To go back: stop the
 app, restore the data directory, set the image back in Git. Reverting the image
 alone doesn't work once the data has been migrated.
 
+### Komodo 2.3 → 2.4
+
+Core encrypts the secrets in its database on the first start of 2.4, and 2.3
+can't read them afterwards. The key is `${DATA_DIR}/komodo/keys/encryption.key`;
+without it the secrets are gone. The nightly backup already takes that folder
+and the database, so they come back together.
+
+1. On cellar, `sudo ./backup.sh` with the old version still running, and check
+   that the night's `komodo` dump is there.
+2. `./compose.sh komodo up -d` on cellar. Everyone signs in again once.
+3. On each other node, check that `keys/core.pub` isn't empty (2.4 refuses to
+   start on an empty one), then `./compose.sh komodo-periphery up -d`. A 2.3
+   agent can still reach a 2.4 Core meanwhile.
+4. Every server shows as connected in Komodo.
+
+Going back needs the dump and the keys folder from step 1, not only the image.
+
 ### OpenCloud majors
 
 > **2026-11-17:** the rebuild moved OpenCloud from 7.2 to 9.1 on an empty
