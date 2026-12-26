@@ -498,11 +498,6 @@ class FleetFromTheMac(unittest.TestCase):
         self.assertEqual(runs[4:], ['192.168.1.12 apply', '192.168.1.11 apply', '192.168.1.14 apply',
                                     '192.168.1.13 apply'])
 
-    def test_no_yes_no_update(self):
-        done = self.fleet('--apply', answers='no\n')
-        self.assertEqual(done.returncode, 1)
-        self.assertNotIn('apply', (self.work / 'runs').read_text())
-
     def test_a_node_that_ends_without_a_word_gets_its_backup_timer_checked(self):
         stub(self.bin / 'ssh', f'''
             for a in "$@"; do last="$a"; done
@@ -519,6 +514,11 @@ class FleetFromTheMac(unittest.TestCase):
         self.assertIn('sent back no result', done.stdout)
         self.assertIn("cellar's backup timer is inactive", done.stdout)
         self.assertIn('sudo systemctl start purrbrews-backup@cellar.timer', done.stdout)
+
+    def test_no_yes_no_update(self):
+        done = self.fleet('--apply', answers='no\n')
+        self.assertEqual(done.returncode, 1)
+        self.assertNotIn('apply', (self.work / 'runs').read_text())
 
     def test_back_needs_one_node(self):
         self.assertEqual(self.fleet('--back').returncode, 1)
