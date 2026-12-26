@@ -5,7 +5,7 @@
 # immich-server.
 services:
   immich-server:
-    image: ghcr.io/immich-app/immich-server:v3.4.1@sha256:7c489add298fc2f92cda4c777de6462aa206877e04087b815f62c7664af0b53b
+    image: ghcr.io/immich-app/immich-server:v4.0.1@sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907
     container_name: immich-server
     restart: unless-stopped
     depends_on:
@@ -30,6 +30,8 @@ services:
       NODE_EXTRA_CA_CERTS: /etc/purrbrews/ca.crt
     volumes:
       - ${DATA_DIR}/immich/library:/data
+      # Upstream asks for this from 4.0 on: files Immich can download again.
+      - ${DATA_DIR}/immich/cache:/cache
       - /etc/localtime:/etc/localtime:ro
       - ${DATA_DIR}/mail-relay/tls-public:/etc/purrbrews:ro
     networks:
