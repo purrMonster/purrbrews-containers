@@ -481,6 +481,20 @@ class FleetFromTheMac(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertNotIn('apply', (self.work / 'runs').read_text())
 
+    def test_the_carry_on_line_after_a_stop_keeps_every_flag_of_the_run(self):
+        stub(self.bin / 'ssh', f'''
+            for a in "$@"; do last="$a"; done
+            case "$last" in
+              true) exit 0 ;;
+              *rev-parse*) echo {self.SHA} ;;
+              bash\\ -s*) cat > /dev/null
+                         case "$last" in *' plan '*) echo '@@result planned' ;; *' apply '*) echo '@@result refused' ;; esac ;;
+            esac
+            ''')
+        done = self.fleet('--apply', '--prune-firewall', '--during-backups', answers='yes\n')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(f'--apply --prune-firewall --during-backups --to {self.SHA}', done.stdout)
+
     def test_back_needs_one_node(self):
         self.assertEqual(self.fleet('--back').returncode, 1)
 
