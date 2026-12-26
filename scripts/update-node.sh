@@ -110,9 +110,13 @@ gated() {  # gated <commit> <path>: its prepare.sh holds image upgrades until ac
   grep -q 'upgrade-gate' < <(git_r show "$1:$2/prepare.sh" 2>/dev/null || true)
 }
 
-# Settings setup-secrets.sh would have to ask for: prompt keys not answered yet (an optional one counts as
-# answered once it is in the file, even blank), and new required keys in local.env.example.
-pending_input() {  # pending_input <commit>: "<app> <KEY>" or ".env.local <KEY>", one per line
+# Settings setup-secrets.sh would have to ask for, one per line:
+#   optional <app> <KEY>   an optional prompt not in the file yet. Without a terminal setup would save it
+#                          blank for good, so while one waits, setup doesn't run on this node at all
+#   required <app> <KEY>   a required prompt still empty. Without a terminal setup leaves it REPLACE_ME,
+#                          which is harmless; it only holds its own app, and only if that app is updated
+#   env .env.local <KEY>   a new required key in local.env.example
+pending_input() {  # pending_input <commit>
   local app path file key kind rest current line
   while IFS= read -r app; do
     path="$(app_path "$1" "$app")"
@@ -122,16 +126,16 @@ pending_input() {  # pending_input <commit>: "<app> <KEY>" or ".env.local <KEY>"
       [[ "$kind" == prompt && -n "$key" && "$key" != \#* ]] || continue
       current="$(grep -E "^$key=" "$file" 2>/dev/null | tail -n1 || true)"
       if [[ "$rest" == optional* ]]; then
-        [[ -n "$current" && "$current" != *REPLACE_ME* ]] || echo "$app $key"
+        [[ -n "$current" && "$current" != *REPLACE_ME* ]] || echo "optional $app $key"
       else
         current="${current#*=}"; current="${current//[\"\']/}"
-        [[ -n "$current" && "$current" != *REPLACE_ME* ]] || echo "$app $key"
+        [[ -n "$current" && "$current" != *REPLACE_ME* ]] || echo "required $app $key"
       fi
     done < <(git_r show "$1:$path/secrets.conf" 2>/dev/null || true)
   done < <(apps_at "$1")
   while IFS= read -r line; do
     [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=.*REPLACE_ME ]] || continue
-    grep -qE "^${BASH_REMATCH[1]}=" "$ROOT/nodes/$NODE/.env.local" 2>/dev/null || echo ".env.local ${BASH_REMATCH[1]}"
+    grep -qE "^${BASH_REMATCH[1]}=" "$ROOT/nodes/$NODE/.env.local" 2>/dev/null || echo "env .env.local ${BASH_REMATCH[1]}"
   done < <(git_r show "$1:nodes/$NODE/local.env.example" 2>/dev/null || true)
 }
 
@@ -172,7 +176,7 @@ build_plan() {  # build_plan <from> <to>
     if [[ -z "$kind" && $envwide -eq 1 ]]; then why='fleet or node settings changed'; kind='env'; fi
     [[ -n "$kind" ]] || continue
     if [[ -n "$images" ]] && has_database "$to" "$path"; then DUMP+=("$app"); why="$why; database dumped first"; fi
-    if [[ -n "$images" ]] && gated "$to" "$path"; then why="$why; GATED: needs its docs/image-upgrades.md steps first"; fi
+    if [[ -n "$images" ]] && gated "$to" "$path"; then why="$why; upgrade gate asked below"; fi
     if [[ " $files " == *" secrets.conf "* ]]; then NEW_SECRETS+=("$app"); fi
     PLAN+=("$app|$kind|$why")
   done < <(apps_at "$to")
@@ -203,20 +207,43 @@ show_plan() {  # show_plan <from> <to>
   local stale
   stale="$(stale_rules "$2")"
   if [[ -n "$stale" ]]; then
-    note "firewall rules no app asks for any more$([[ $FIREWALL -eq 1 ]] && echo ' (once the new ones are in)'):"
+    note "firewall rules no app asks for any more (--prune-firewall runs the firewall step first, then deletes them):"
     printf '%s\n' "$stale" | sed 's/^[0-9]* */    /'
     note "  removed with --prune-firewall, or by hand: sudo ufw status numbered, then sudo ufw delete <n>"
     mark "stale-firewall $(printf '%s\n' "$stale" | wc -l | tr -d ' ')"
   fi
   [[ ${#DUMP[@]} -eq 0 ]] || note "a database dump first, kept as a copy: ${DUMP[*]}"
-  local key
-  while IFS=' ' read -r app key; do
-    [[ -n "$app" ]] || continue
-    note "waits for input: $app $key${app:+ ($(prompt_text "$2" "$app" "$key" 2>/dev/null))}"
-    mark "pending $app $key"
+  local kind key later=''
+  while read -r kind app key; do
+    [[ -n "$kind" ]] || continue
+    case "$kind" in
+      optional) note "waits for input: $app $key ($(prompt_text "$2" "$app" "$key"))"
+                note "  (until it's answered, setup-secrets doesn't run here; update-fleet.sh offers a terminal)"
+                mark "pending $app $key" ;;
+      env)      note "waits for input: .env.local $key (new setting)"; mark "pending .env.local $key" ;;
+      required) if in_plan "$app"; then
+                  note "waits for input: $app $key ($(prompt_text "$2" "$app" "$key")); $app is held until then"
+                  mark "pending $app $key"
+                elif [[ " $later " != *" $app "* ]]; then later="$later $app"; fi ;;
+    esac
   done < <(pending_input "$2")
+  [[ -z "$later" ]] || note "not needed now (not running here; their own first setup asks):${later}"
+  if [[ ${#PLAN[@]} -gt 0 ]]; then   # what the apps' own checks and gates say, asked read-only now
+    local apps=() line errs held
+    for line in "${PLAN[@]}"; do apps+=("${line%%|*}"); done
+    errs="$(mktemp)"
+    held="$(ask_apps_at "$2" "${apps[@]}" 2> "$errs")"
+    if [[ -n "$held" ]]; then
+      note "held on --apply, until the steps below are done: $(tr '\n' ' ' <<< "$held")"
+      cat "$errs"
+      while IFS= read -r app; do mark "hold $app"; done <<< "$held"
+    fi
+    rm -f "$errs"
+  fi
   return 0
 }
+
+in_plan() { grep -q "^$1|" < <(printf '%s\n' "${PLAN[@]}"); }
 
 # Firewall rules firewall.sh tagged "purrbrews <node>: <label>" whose label no app's firewall list has now.
 current_labels() {  # current_labels <commit>: every label this node's apps ask for at that commit
@@ -310,22 +337,49 @@ node_value() {  # node_value <KEY> [default]: the effective setting, as compose.
   printf '%s' "${v:-${2:-}}"
 }
 
-ask_apps() {  # ask_apps <app...>: prints the ones that must be held, with their reasons on stderr
-  local app path out
+# ask_apps_at <commit> <app...>: prints the apps that must be held, their reasons on stderr. Each app's
+# update-check.sh, and the upgrade gate of a gated app whose image changes, are asked as they are at
+# <commit>. For a commit not checked out (the dry run), they run from a throwaway copy of that commit's
+# files beside copies of this node's settings, so nothing in the checkout changes.
+ask_apps_at() {
+  local commit="$1" app path out base="$ROOT" tmp='' data
+  shift
+  if [[ "$(git_r rev-parse "$commit")" != "$(git_r rev-parse HEAD)" ]]; then
+    tmp="$(mktemp -d)"; chmod 700 "$tmp"; base="$tmp"
+    local paths=() p
+    for p in stacks/_lib stacks/fleet.env "nodes/$NODE"; do git_r cat-file -e "$commit:$p" 2>/dev/null && paths+=("$p"); done
+    for app in "$@"; do path="$(app_path "$commit" "$app")"; [[ -z "$path" ]] || paths+=("$path"); done
+    if ! git_r archive "$commit" "${paths[@]}" | tar -x -C "$tmp"; then
+      rm -rf "$tmp"
+      echo "  couldn't read the checks of $commit, so every app counts as held" >&2
+      printf '%s\n' "$@"
+      return 0
+    fi
+    [[ ! -f "$ROOT/.env" ]] || cp -p "$ROOT/.env" "$tmp/.env"
+    [[ ! -f "$ROOT/nodes/$NODE/.env.local" ]] || cp -p "$ROOT/nodes/$NODE/.env.local" "$tmp/nodes/$NODE/.env.local"
+    for app in "$@"; do
+      path="$(app_path "$commit" "$app")"
+      [[ -n "$path" && -f "$ROOT/$path/secrets.env.local" ]] && cp -p "$ROOT/$path/secrets.env.local" "$tmp/$path/"
+    done
+  fi
+  data="$(node_value DATA_DIR /srv/data)"
   for app in "$@"; do
-    path="$(app_path HEAD "$app")"
-    if [[ -f "$ROOT/$path/update-check.sh" ]]; then
-      if ! out="$(bash "$ROOT/$path/update-check.sh" "$ROOT/nodes/$NODE" 2>&1)"; then
+    path="$(app_path "$commit" "$app")"
+    [[ -n "$path" ]] || continue
+    if [[ -f "$base/$path/update-check.sh" ]]; then
+      if ! out="$(bash "$base/$path/update-check.sh" "$base/nodes/$NODE" 2>&1)"; then
         printf '%s\n' "$out" >&2; echo "$app"; continue
       fi
       printf '%s\n' "$out" >&2
     fi
-    if gated HEAD "$path" && [[ -n "$(image_change HEAD "$path")" ]]; then
-      if ! out="$(PURRBREWS_GATE_CHECK=1 PURRBREWS_NODE_DIR="$ROOT/nodes/$NODE" bash "$ROOT/$path/prepare.sh" "$(node_value DATA_DIR /srv/data)" 2>&1)"; then
+    if gated "$commit" "$path" && [[ -n "$(image_change "$commit" "$path")" ]]; then
+      if ! out="$(PURRBREWS_GATE_CHECK=1 PURRBREWS_NODE_DIR="$base/nodes/$NODE" bash "$base/$path/prepare.sh" "$data" 2>&1)"; then
         printf '  %s\n' "$out" >&2; echo "$app"
       fi
     fi
   done
+  [[ -z "$tmp" ]] || rm -rf "$tmp"
+  return 0
 }
 
 keep_rendered() {  # keep_rendered <save|restore> <dir> <app...>: a held app's rendered configs stay as they run
@@ -393,7 +447,7 @@ do_setup() {
 }
 
 do_apply() {
-  local to="$1" from line app kind why held=() hold args failed_render=0 a pending dump=()
+  local to="$1" from line app kind why held=() hold='' args failed_render=0 a pending trap_keys dump=()
   guards "$to"
   FROM_HEAD="$(git_r rev-parse HEAD)"
   git_r merge-base --is-ancestor HEAD "$to" || refuse "this node is on a commit that $to doesn't contain."
@@ -418,12 +472,16 @@ do_apply() {
   for a in "${DUMP[@]}"; do grep -q "^$a|" < <(printf '%s\n' "${PLAN[@]}") && dump+=("$a"); done
 
   pending="$(pending_input "$to")"
-  if [[ -n "$pending" ]]; then
-    hold="$(cut -d' ' -f1 <<< "$pending" | sort -u | tr '\n' ' ')"
-    [[ " $hold " != *" .env.local "* ]] || refuse "new settings in .env.local need a value first: run setup (update-fleet.sh asks)."
+  ! grep -q '^env ' <<< "$pending" || refuse "new settings in .env.local need a value first: run setup (update-fleet.sh asks)."
+  trap_keys="$(grep '^optional ' <<< "$pending" || true)"
+  if [[ -n "$trap_keys" ]]; then   # setup can't run, so apps with new secrets can't get them either
+    hold="$(cut -d' ' -f2 <<< "$trap_keys" | sort -u | tr '\n' ' ')"
     read -r -a a <<< "$hold"
     held+=("${a[@]}" "${NEW_SECRETS[@]}")
   fi
+  while read -r _ app _; do
+    [[ -n "$app" ]] && in_plan "$app" && held+=("$app")
+  done < <(grep '^required ' <<< "$pending" || true)
 
   log "Checking out $(git_r log -1 --format='%h %s' "$to")"
   git_r checkout -q --detach "$to"
@@ -433,7 +491,7 @@ do_apply() {
   for line2 in "${PLAN[@]}"; do [[ " ${held[*]} " == *" ${line2%%|*} "* ]] || asked+=("${line2%%|*}"); done
   if [[ ${#asked[@]} -gt 0 ]]; then
     log "Asking the apps whether they can go ahead"
-    while IFS= read -r a; do [[ -z "$a" ]] || held+=("$a"); done < <(ask_apps "${asked[@]}")
+    while IFS= read -r a; do [[ -z "$a" ]] || held+=("$a"); done < <(ask_apps_at HEAD "${asked[@]}")
     [[ ${#held[@]} -eq 0 ]] || note "held: ${held[*]}"
   fi
 
@@ -455,7 +513,7 @@ do_apply() {
   local kept
   kept="$(mktemp -d)"
   [[ ${#held[@]} -eq 0 ]] || keep_rendered save "$kept" "${held[@]}"
-  if [[ -z "$pending" ]]; then
+  if [[ -z "$trap_keys" ]]; then
     log "Settings: ./setup-secrets.sh (it renders the configs too)"
     ./setup-secrets.sh < /dev/null || note "Some values are still missing (listed above). compose.sh refuses an app that needs one."
   else
@@ -466,15 +524,15 @@ do_apply() {
   [[ ${#held[@]} -eq 0 ]] || keep_rendered restore "$kept" "${held[@]}"
   rm -rf "$kept"
 
-  if [[ $FIREWALL -eq 1 ]]; then
+  if [[ $FIREWALL -eq 1 || $PRUNE -eq 1 ]]; then
+    # with --prune-firewall it runs even when no list changed: a relabelled rule (sieve's voice
+    # satellite) is then added under its new label before the old one is deleted
     log "Firewall (adds rules only)"
     sudo ./firewall.sh || stop "firewall.sh failed; nothing was restarted yet." "sudo ./firewall.sh --dry-run"
     if [[ $PRUNE -eq 1 ]]; then
       log "Firewall: deleting the rules no app asks for any more"
       prune_firewall
     fi
-  elif [[ $PRUNE -eq 1 ]]; then
-    note "--prune-firewall: firewall.sh didn't run in this update, so no rule is deleted"
   fi
 
   local after
