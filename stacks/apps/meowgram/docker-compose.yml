@@ -17,7 +17,7 @@
 # Image tags checked 2026-12-25.
 services:
   server:
-    image: ghcr.io/purrmonster/meowgram-server:3.0.0@sha256:b45dd710f358cbb8cff5baee890eb8591c02019d983bdcaadc256061f5fde2ff
+    image: ghcr.io/purrmonster/meowgram-server:3.0.1@sha256:DIGEST_AFTER_V3.0.1_RELEASE
     container_name: meowgram-server
     restart: unless-stopped
     depends_on:
@@ -85,7 +85,7 @@ services:
       - traefik.docker.network=proxy
 
   web:
-    image: ghcr.io/purrmonster/meowgram-web:3.0.0@sha256:b33b57b7a60360444c71245890610651e7a10b1c6de6cddce2a2a40ebb384b98
+    image: ghcr.io/purrmonster/meowgram-web:3.0.1@sha256:DIGEST_AFTER_V3.0.1_RELEASE
     container_name: meowgram-web
     restart: unless-stopped
     depends_on:
