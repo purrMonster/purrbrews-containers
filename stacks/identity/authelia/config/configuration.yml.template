@@ -3,7 +3,7 @@
 # Policy: ${AUTH_POLICY} for human access and OIDC (.env.local AUTH_POLICY).
 # The LLM, OpenCloud and persianPerch (Gatus's API) service accounts use explicit one_factor rules.
 # OpenCloud bot accounts are denied access to other ForwardAuth/OIDC apps.
-# Move human access to two-factor after everyone has enrolled.
+# Move human access to two-factor after everyone has enrolled: README.md, "Two-factor".
 #
 # OpenCloud uses four public PKCE clients and needs no client secret.
 # Adding a confidential OIDC client: add a block below, a `<APP>_OIDC_CLIENT_SECRET hex 64`
@@ -44,6 +44,19 @@ log:
 totp:
   issuer: '${DOMAIN}'
 
+# Passkeys (Face ID, a fingerprint, Windows Hello, a security key) as the
+# second factor. Authelia's defaults already accept a phone or laptop's own
+# sign-in; this only names the site in the browser's prompt and drops the
+# make-and-model request nothing here checks. Sign-in still starts with the
+# password: passkey-only login (enable_passkey_login) stays off.
+webauthn:
+  display_name: 'purrBrews'
+  attestation_conveyance_preference: 'none'
+
+# What Authelia offers first to someone who has enrolled nothing yet. Anyone
+# can switch to One-Time Password on the same page.
+default_2fa_method: 'webauthn'
+
 authentication_backend:
   password_reset:
     disable: false
@@ -70,6 +83,17 @@ access_control:
     - domain_regex: '^.*$'
       subject: ['group:opencloud_bot_accounts']
       policy: deny
+
+    # Enrolment, with no second factor asked for anywhere yet. Authelia hides
+    # One-Time Password and passkeys from everyone until some rule asks for
+    # two_factor, so this rule asks for it on a host nothing serves (no DNS
+    # record, no router, no tunnel route; a test keeps it that way). People
+    # enrol at https://authelia.${DOMAIN}/settings while every real page stays
+    # on ${AUTH_POLICY}. Keep it above the household catch-all, and keep it
+    # after AUTH_POLICY=two_factor: it costs nothing and keeps the way back open.
+    - domain: 'enrol-2fa.${DOMAIN}'
+      subject: ['group:${LLDAP_ADMIN_GROUP}', 'group:${LLDAP_HOUSEHOLD_GROUP}']
+      policy: two_factor
 
     # Dedicated LLDAP service accounts: password authentication for the LLM
     # route only (LiteLLM on grinder).

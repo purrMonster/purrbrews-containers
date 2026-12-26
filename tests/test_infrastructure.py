@@ -1331,6 +1331,25 @@ class FileAndDAVReplacement(unittest.TestCase):
             {'role_name': 'admin', 'claim_value': '${LLDAP_ADMIN_GROUP}'},
             {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'}])
 
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_enrolment_rule_asks_for_two_factor_on_a_host_nothing_serves(self):
+        # Authelia hides enrolment until some rule asks for two_factor (authelia README,
+        # "Two-factor"). This rule does, for people only, on a host that must stay unrouted.
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        enrol = [i for i, r in enumerate(rules) if r.get('domain') == 'enrol-2fa.${DOMAIN}']
+        everything = next(i for i, r in enumerate(rules) if r.get('domain') == '*.${DOMAIN}')
+        self.assertEqual(len(enrol), 1)
+        self.assertLess(enrol[0], everything, 'the first matching rule wins')
+        self.assertEqual(rules[enrol[0]]['policy'], 'two_factor')
+        self.assertEqual(rules[enrol[0]]['subject'], rules[everything]['subject'])
+        self.assertNotIn('enrol-2fa', Tunnel.routed_hosts(None))
+        self.assertNotIn('enrol-2fa', (app('cloudflared') / 'config' / 'config.yml.template').read_text())
+        # Password-only on purpose: service accounts and the wall screen can't answer a
+        # second factor. A new one_factor rule should be a decision, not a slip.
+        password_only = {r.get('domain') for r in rules if r['policy'] == 'one_factor'}
+        self.assertEqual(password_only, {'opencloud.${DOMAIN}', 'llm.${DOMAIN}', 'gatus-api.${DOMAIN}', 'cafe.${DOMAIN}'})
+
     def test_raw_http_health_checks_speak_http_1_1(self):
         # Chrome's DevTools server rejects HTTP/1.0, so a raw 1.0 probe marks a
         # working browser unhealthy and blocks everything that depends on it.

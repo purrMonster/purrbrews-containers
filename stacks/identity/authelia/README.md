@@ -21,9 +21,99 @@ Traefik dashboard here, and the admin UIs on other nodes. Accounts come from LLD
   by a `deny` for the same hosts: Authelia skips a rule whose subject doesn't match,
   so without it the household catch-all would let everyone in.
 - **Pages behind ForwardAuth** that aren't on that list (Homepage): admins + household.
-- **Level:** `AUTH_POLICY` in `.env.local`, `one_factor` to start. After every
-  household member has enrolled a second factor, set it to `two_factor`, render, and
-  recreate Authelia. Switching earlier locks out whoever hasn't enrolled.
+- **Level:** `AUTH_POLICY` in `.env.local`, `one_factor` to start, `two_factor` once
+  everyone has enrolled a second factor. See Two-factor below: switching earlier locks
+  out whoever hasn't enrolled.
+
+## Two-factor
+
+Three steps: enrol, check, switch. Nothing changes for anyone until the third.
+
+**Why enrolling works before the switch:** Authelia hides One-Time Password and
+passkeys from everyone until some access rule asks for `two_factor`. The rule for
+`enrol-2fa.${DOMAIN}` does, on a host nothing serves, so the methods appear in
+*Settings* while every real page still takes the password alone.
+
+### 1. Enrol: each person, on their own phone
+
+Everyone who signs in to anything here, admins and household. Each needs a real email
+in LLDAP: Authelia mails a confirmation code through the relay before it adds anything.
+
+1. Open `https://authelia.${DOMAIN}/settings` and sign in with the usual password.
+2. *Two-Factor Authentication* → add a **passkey** (WebAuthn). Name it after the device
+   ("phone"), type the code from the mail, and confirm with Face ID or a fingerprint.
+3. Add a **second way in**: a One-Time Password in an authenticator app (scan the QR
+   code, type a code from the app), or a passkey on another device. With only one, a
+   lost phone means an SSH reset (below).
+4. Keep that one-time password in an authenticator app, not only in a password manager
+   that signs in through Authelia itself.
+
+**No mail?** On percolator, with that person's login. It prints a link that holds the
+secret, so clear the screen afterwards and put its `secret=` part into the app by hand
+(time-based, 6 digits):
+
+```bash
+sudo docker exec authelia authelia storage user totp generate <login> --config /config/configuration.yml
+```
+
+### 2. Check
+
+On percolator, naming every person's login. It ends with `Ready` or names who would be
+locked out. It reads Authelia's database and changes nothing:
+
+```bash
+sudo /opt/purrbrews/stacks/identity/authelia/check-2fa.sh <login> [login ...]
+```
+
+### 3. Switch: on percolator, as `barista`
+
+Keep an SSH session open until the end: SSH uses your key, not Authelia, and it is the
+way back.
+
+```bash
+cd /opt/purrbrews/nodes/percolator
+sed -i 's/^AUTH_POLICY=.*/AUTH_POLICY=two_factor/' .env.local
+./render-configs.sh                                    # must end with "0 failure(s)"
+./compose.sh authelia up -d --force-recreate --wait
+sudo docker logs authelia 2>&1 | grep "Startup complete"
+```
+
+In a private window, `https://homepage.${DOMAIN}` now asks for the code after the
+password, and opens after it.
+
+**The way back**, in under a minute; enrolled devices stay enrolled:
+
+```bash
+sed -i 's/^AUTH_POLICY=.*/AUTH_POLICY=one_factor/' .env.local
+./render-configs.sh && ./compose.sh authelia up -d --force-recreate --wait
+```
+
+**Lost phone:** remove what was on it, then enrol again from step 1:
+
+```bash
+sudo docker exec authelia authelia storage user totp delete <login> --config /config/configuration.yml
+sudo docker exec authelia authelia storage user webauthn delete <login> --all --config /config/configuration.yml
+```
+
+### What `two_factor` changes
+
+- **Asks for the code:** people, once per sign-in, on every ForwardAuth page and in every
+  app's Authelia sign-in (OIDC).
+- **Unchanged, by their own rules:** the LLM and Gatus API service accounts, the
+  OpenCloud bots and the wall screen (`one_factor` in the template, on purpose: none of
+  them can answer a second factor).
+- **Unchanged, because Authelia isn't in the way:** Radicale (LLDAP directly),
+  meowmery's `/api/v1/` (its own key), Traccar Client (port 5055), mochaPot's wall
+  kiosk (Home Assistant on the LAN), and the Gatus and rollout checks, which only look
+  for a `302` or `401`.
+- **Stops working:** Basic auth on `llm.${DOMAIN}` with an *admin* account:
+  `forward-auth-basic` can only prove a password. Use an `llm_api_group` account; the
+  browser still works for admins.
+- **Not new:** phone apps behind ForwardAuth (Karakeep, FitTrackee, Music Assistant, Open
+  WebUI's app) don't work today either, since ForwardAuth takes a browser cookie only.
+- **Apps already signed in through OIDC** (meowGram, OpenCloud, Immich, Home Assistant)
+  should keep their refresh tokens and ask for the code at their next fresh sign-in.
+  Not tested yet.
 
 ## OIDC clients
 
@@ -77,7 +167,7 @@ sudo docker logs -f authelia
       gives `200`, and from a LAN laptop the same command times out.
 - [ ] From a LAN laptop, `https://pihole.${DOMAIN}` redirects to Authelia and opens
       after signing in as an admin.
-- [ ] Enrol a second factor (*Settings → Two-Factor Authentication*). The
+- [ ] Enrol a second factor (*Settings → Two-Factor Authentication*, see Two-factor). The
       confirmation code is mailed to the user's LLDAP email through the mail relay
       (`../mail-relay`), from `Authelia <purrBrews@${DOMAIN}>`.
 - [ ] *Reset password* on the login page sends a mail; with the relay stopped,
