@@ -43,7 +43,7 @@ start a version that hasn't been acknowledged in the node's `.env.local`.
 |---|---|---|
 | OpenCloud (grinder) | `OPENCLOUD_UPGRADE_READY` | the pinned major, e.g. `9` |
 | Meilisearch for Karakeep (mochaPot) | `KARAKEEP_SEARCH_UPGRADE_READY` | the version, e.g. `1.55.0` |
-| Traccar (mochaPot) | `TRACCAR_UPGRADE_READY` | the version, e.g. `6.16` |
+| Traccar (mochaPot) | `TRACCAR_UPGRADE_READY` | the version, e.g. `6.18` |
 | Open WebUI (grinder) | `OPENWEBUI_UPGRADE_READY` | the version, e.g. `0.11.4` |
 
 The gate records the version the data is on in `.upgrade-gate-<KEY>`, beside
@@ -129,10 +129,10 @@ Karakeep's browser moved to upstream's own `karakeep-chrome` image, configured
 as in [Karakeep's compose](https://github.com/karakeep-app/karakeep/blob/v0.36.0/docker/docker-compose.yml).
 Check a new bookmark gets its screenshot.
 
-### Traccar 6.2 → 6.16
+### Traccar 6.2 → 6.18
 
 Traccar migrates its H2 database on start. With Traccar stopped, copy
-`${DATA_DIR}/traccar/data`, set `TRACCAR_UPGRADE_READY=6.16`, start it, and
+`${DATA_DIR}/traccar/data`, set `TRACCAR_UPGRADE_READY=6.18`, start it, and
 check the bike's latest position arrives and Home Assistant still sees it.
 
 ### Open WebUI `main` build → a release
