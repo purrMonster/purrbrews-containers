@@ -1,0 +1,404 @@
+"""Offline checks for scripts/update-node.sh (on a node) and scripts/update-fleet.sh (on the Mac).
+
+A throwaway git repo stands in for /opt/purrbrews, and stubs stand in for docker, sudo, ufw and the
+node's wrappers, so what the scripts decide (which apps, in which order, recreated or not, held,
+dumped first) can be checked without a node."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import textwrap
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE_SCRIPT = ROOT / 'scripts/update-node.sh'
+FLEET_SCRIPT = ROOT / 'scripts/update-fleet.sh'
+BASH = shutil.which('bash')
+GIT = shutil.which('git')
+
+HARNESS = r'''
+source <(sed '$d' "$SCRIPT")
+ROOT="$WORK/root"; STATE_HOME="$WORK/state"; COPIES="$WORK/copies"
+main "$@"
+'''
+
+
+def stub(path, body):
+    path.write_text('#!/bin/sh\n' + textwrap.dedent(body))
+    path.chmod(0o755)
+
+
+@unittest.skipUnless(os.name == 'posix' and BASH and GIT, 'needs POSIX Bash and git')
+@unittest.skipIf(os.name == 'posix' and os.geteuid() == 0, 'update-node.sh refuses root; the normal-user run covers it')
+class NodeUpdate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.work = Path(self.tmp.name)
+        self.root = self.work / 'root'
+        self.bin = self.work / 'bin'
+        self.bin.mkdir()
+        self.calls = self.work / 'calls'
+        self.calls.write_text('')
+        (self.work / 'running').mkdir()   # running/<app>: the images its containers run
+        stub(self.bin / 'sudo', 'exec "$@"\n')
+        stub(self.bin / 'docker', '''
+            if [ "$1" = ps ]; then
+              app="$(printf '%s' "$3" | sed 's#.*/##')"
+              cat "$WORK/running/$app" 2>/dev/null
+            fi
+            ''')
+        stub(self.bin / 'date', '''
+            case "$*" in *%-H*) echo 12 ;; *) /bin/date "$@" ;; esac
+            ''')
+        stub(self.bin / 'ufw', 'cat "$WORK/ufw-status" 2>/dev/null; [ "$1" = --force ] && echo "ufw $*" >> "$WORK/calls"; exit 0\n')
+        self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', SCRIPT=str(NODE_SCRIPT),
+                        WORK=str(self.work), HOME=str(self.work), GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t',
+                        GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
+        self.make_repo()
+
+    # ── the stand-in checkout ───────────────────────────────────────────────
+    def write(self, rel, text, mode=0o644):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(textwrap.dedent(text))
+        path.chmod(mode)
+
+    def git(self, *args):
+        return subprocess.run([GIT, '-C', str(self.root), *args], env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(self, message):
+        self.git('add', '-A')
+        self.git('commit', '-qm', message)
+        sha = self.git('rev-parse', 'HEAD')
+        self.git('update-ref', 'refs/remotes/origin/main', sha)
+        return sha
+
+    def make_repo(self):
+        self.root.mkdir()
+        self.git('init', '-q')
+        self.write('.gitignore', '.env\n*.env.local\n*.yml.rendered\ncalls\nconfig.yml\n')
+        self.write('.env', 'NODE=cellar\n')
+        self.write('nodes/cellar/node.conf', 'APPS=(traefik komodo homeassistant idle)\n')
+        self.write('nodes/cellar/local.env.example', 'DOMAIN=REPLACE_ME\n')
+        self.write('nodes/cellar/.env.local', 'DOMAIN=example.test\n')
+        log = 'echo "$(basename "$0") $*" >> "$WORK/calls"\n'
+        for name in ['compose.sh', 'render-configs.sh', 'firewall.sh', 'backup.sh']:
+            self.write(f'nodes/cellar/{name}', '#!/bin/sh\n' + log, 0o755)
+        self.write('nodes/cellar/setup-secrets.sh', '#!/bin/sh\n' + log + '[ -t 0 ] && echo TTY >> "$WORK/calls"\n', 0o755)
+        self.write('stacks/_lib/common.sh', 'load_node() { :; }\nenv_value() { printf %s "$WORK/dumps"; }\n')
+        for app, image in [('traefik', 'traefik:v3.7.22'), ('komodo', 'komodo:1'), ('homeassistant', 'ha:2026.12.2'),
+                           ('idle', 'idle:1')]:
+            self.write(f'stacks/g/{app}/docker-compose.yml', f'services:\n  x:\n    image: {image}\n')
+            (self.work / 'running' / app).write_text(image + '\n')
+        (self.work / 'running' / 'idle').unlink()
+        self.write('stacks/g/komodo/firewall', 'route tcp 9120 LAN  # komodo core from LAN\n')
+        self.write('stacks/g/homeassistant/backup', 'sqlite ha homeassistant/db.sqlite3\n')
+        self.write('stacks/g/traefik/config.yml.template', 'a: 1\n')
+        self.write('stacks/g/traefik/config.yml', 'a: 1\n')
+        self.write('stacks/g/komodo/secrets.conf', 'KOMODO_JWT  hex 64\n')
+        self.write('stacks/g/komodo/secrets.env.local', 'KOMODO_JWT=abc\n')
+        self.base = self.commit('base')
+
+    def node(self, *args, check=None):
+        done = subprocess.run([BASH, '-c', HARNESS, 'harness', *args], env=self.env, capture_output=True, text=True)
+        if check is not None:
+            self.assertEqual(done.returncode, check, done.stdout + done.stderr)
+        return done
+
+    def calls_list(self):
+        return [line.strip() for line in self.calls.read_text().splitlines() if line.strip()]
+
+    # ── plan ────────────────────────────────────────────────────────────────
+    def test_plan_lists_running_apps_the_commit_changes_and_changes_nothing(self):
+        self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')
+        self.write('stacks/g/idle/docker-compose.yml', 'services:\n  x:\n    image: idle:2\n')
+        self.write('stacks/g/traefik/README.md', 'docs only\n')
+        to = self.commit('ha')
+        self.git('checkout', '-q', '--detach', self.base)
+        out = self.node('plan', to, check=0).stdout
+        self.assertIn('@@change homeassistant', out)
+        self.assertNotIn('@@change traefik', out, 'a docs-only change restarts nothing')
+        self.assertNotIn('@@change idle', out)
+        self.assertIn('left alone, not running here: idle', out)
+        self.assertIn('database dumped first', out)
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base, 'plan leaves the checkout where it was')
+        self.assertEqual(self.calls_list(), [])
+
+    def test_refuses_a_commit_that_is_not_on_main(self):
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'unmerged')
+        unmerged = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.assertIn('@@result refused', self.node('apply', unmerged, check=3).stdout)
+        self.assertEqual(self.calls_list(), [])
+
+    # ── apply ───────────────────────────────────────────────────────────────
+    def test_apply_goes_in_node_order_and_recreates_only_when_files_changed(self):
+        self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')
+        self.write('stacks/g/traefik/config.yml.template', 'a: 2\n')
+        to = self.commit('two apps')
+        self.git('checkout', '-q', '--detach', self.base)
+        stub(self.root / 'nodes/cellar/render-configs.sh', 'echo "render-configs.sh" >> "$WORK/calls"\n')
+        # backup.sh dump makes a fresh dump of homeassistant
+        stub(self.root / 'nodes/cellar/backup.sh',
+             'echo "backup.sh $*" >> "$WORK/calls"; mkdir -p "$WORK/dumps/cellar/homeassistant"; echo x > "$WORK/dumps/cellar/homeassistant/ha.gz"\n')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/render-configs.sh', 'nodes/cellar/backup.sh')
+        out = self.node('apply', to, check=0).stdout
+        calls = self.calls_list()
+        ups = [c for c in calls if ' up ' in c]
+        self.assertEqual([c.split()[1] for c in ups], ['traefik', 'homeassistant'])
+        self.assertIn('--force-recreate', ups[0], 'a changed template means a recreate')
+        self.assertIn('--wait', ups[1])
+        self.assertLess(calls.index('backup.sh dump'), calls.index(ups[1]), 'the dump comes before the update')
+        self.assertLess(max(i for i, c in enumerate(calls) if ' pull ' in c), calls.index('backup.sh dump'),
+                        'every image is pulled before anything stops')
+        self.assertIn('setup-secrets.sh', calls)
+        self.assertNotIn('TTY', calls)
+        self.assertTrue((self.work / 'copies').exists())
+        self.assertEqual(self.git('rev-parse', 'HEAD'), to)
+        self.assertIn('@@result done', out)
+        self.assertTrue((self.work / 'state/last/from').exists(), 'a finished update is kept for back')
+
+    def test_a_failed_pull_puts_the_checkout_back_and_restarts_nothing(self):
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('komodo')
+        self.git('checkout', '-q', '--detach', self.base)
+        stub(self.root / 'nodes/cellar/compose.sh', 'echo "compose.sh $*" >> "$WORK/calls"; [ "$2" = pull ] && exit 1; exit 0\n')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/compose.sh')
+        self.node('apply', to, check=1)
+        self.assertFalse([c for c in self.calls_list() if ' up ' in c])
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+
+    def test_no_fresh_dump_stops_before_the_app_with_a_database(self):
+        self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')
+        to = self.commit('ha')
+        self.git('checkout', '-q', '--detach', self.base)
+        out = self.node('apply', to, check=1)
+        self.assertIn('no fresh dump of homeassistant', out.stderr)
+        self.assertFalse([c for c in self.calls_list() if ' up ' in c])
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+
+    def test_an_unanswered_optional_question_holds_the_app_and_skips_setup(self):
+        # setup-secrets.sh can't ask without a terminal, and an optional key it can't ask lands blank for good
+        self.write('stacks/g/komodo/secrets.conf', 'KOMODO_JWT  hex 64\nKOMODO_OIDC  prompt optional pasted from percolator\n')
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        self.write('stacks/g/traefik/docker-compose.yml', 'services:\n  x:\n    image: traefik:v3.7.23\n')
+        to = self.commit('komodo oidc')
+        self.git('checkout', '-q', '--detach', self.base)
+        plan = self.node('plan', to, check=0).stdout
+        self.assertIn('@@pending komodo KOMODO_OIDC', plan)
+        self.assertIn('pasted from percolator', plan)
+        out = self.node('apply', to, check=2).stdout
+        calls = self.calls_list()
+        self.assertNotIn('setup-secrets.sh', calls)
+        self.assertIn('render-configs.sh', calls)
+        self.assertEqual([c.split()[1] for c in calls if ' up ' in c], ['traefik'])
+        self.assertIn('@@held komodo', out)
+        self.assertTrue((self.work / 'state/current/from').exists(), 'a held update stays open')
+
+        # answered later (setup over ssh -t), then only komodo
+        (self.root / 'stacks/g/komodo/secrets.env.local').write_text('KOMODO_JWT=abc\nKOMODO_OIDC=\n')
+        self.calls.write_text('')
+        out = self.node('apply', to, 'komodo', check=0).stdout
+        self.assertEqual([c.split()[1] for c in self.calls_list() if ' up ' in c], ['komodo'])
+        self.assertIn('--force-recreate', [c for c in self.calls_list() if ' up ' in c][0])
+        self.assertTrue((self.work / 'state/last/from').exists(), 'nothing left, so the update is finished')
+
+    def test_a_rerun_carries_on_and_skips_what_is_done(self):
+        self.write('stacks/g/traefik/docker-compose.yml', 'services:\n  x:\n    image: traefik:v3.7.23\n')
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('two')
+        self.git('checkout', '-q', '--detach', self.base)
+        stub(self.root / 'nodes/cellar/compose.sh',
+             'echo "compose.sh $*" >> "$WORK/calls"; [ "$1 $2" = "komodo up" ] && [ ! -f "$WORK/fixed" ] && exit 1; exit 0\n')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/compose.sh')
+        self.node('apply', to, check=1)
+        (self.work / 'fixed').write_text('')
+        self.calls.write_text('')
+        out = self.node('apply', to, check=0).stdout
+        self.assertIn('traefik: done in an earlier run', out)
+        self.assertEqual([c.split()[1] for c in self.calls_list() if ' up ' in c], ['komodo'])
+
+    # ── what the apps say before and after ──────────────────────────────────
+    def test_an_app_whose_check_says_no_is_held_and_keeps_its_rendered_config(self):
+        # Authelia before korat exists: its update-check.sh says no, and a restart mustn't read the new config
+        self.write('stacks/g/traefik/config.yml.template', 'a: 2\n')
+        self.write('stacks/g/traefik/update-check.sh', 'echo "  traefik: korat can\'t log in"; exit 3\n', 0o755)
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('traefik waits')
+        self.git('checkout', '-q', '--detach', self.base)
+        stub(self.root / 'nodes/cellar/setup-secrets.sh',
+             'echo setup-secrets.sh >> "$WORK/calls"; echo "a: 2" > "$WORK/root/stacks/g/traefik/config.yml"\n')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/setup-secrets.sh')
+        out = self.node('apply', to, check=2)
+        self.assertIn("korat can't log in", out.stderr + out.stdout)
+        ups = [c.split()[1] for c in self.calls_list() if ' up ' in c]
+        self.assertEqual(ups, ['komodo'])
+        self.assertNotIn('compose.sh traefik pull -q', self.calls_list(), 'a held app pulls nothing')
+        self.assertEqual((self.root / 'stacks/g/traefik/config.yml').read_text(), 'a: 1\n')
+
+    def test_a_closed_upgrade_gate_holds_the_app_and_is_asked_without_recording(self):
+        self.write('stacks/g/komodo/prepare.sh',
+                   '# upgrade-gate\n[ -n "$PURRBREWS_GATE_CHECK" ] || { echo NOT-A-CHECK; exit 9; }\n'
+                   'echo "komodo: follow docs/image-upgrades.md, then KOMODO_UPGRADE_READY=2"; exit 1\n', 0o755)
+        to = self.commit('gate')
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('komodo 2')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.assertIn('GATED', self.node('plan', to, check=0).stdout)
+        out = self.node('apply', to, check=2)
+        self.assertIn('KOMODO_UPGRADE_READY=2', out.stderr + out.stdout)
+        self.assertNotIn('NOT-A-CHECK', out.stderr + out.stdout)
+        self.assertFalse([c for c in self.calls_list() if ' up ' in c])
+
+    def test_a_failed_check_afterwards_is_reported_without_undoing(self):
+        self.write('stacks/g/homeassistant/update-verify.sh', 'echo "  ha: refuses the token"; exit 1\n', 0o755)
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('verify')
+        self.git('checkout', '-q', '--detach', self.base)
+        out = self.node('apply', to, check=0).stdout
+        self.assertIn('@@verify-failed homeassistant', out)
+        self.assertIn('refuses the token', out)
+
+    # ── firewall ────────────────────────────────────────────────────────────
+    UFW = textwrap.dedent('''\
+        Status: active
+             To                         Action      From
+        [ 1] 22/tcp                     ALLOW IN    192.168.1.0/24             # purrbrews: ssh from LAN
+        [ 2] 9120/tcp                   ALLOW FWD   192.168.1.0/24             # purrbrews cellar: komodo core from LAN
+        [ 3] 9120/tcp                   ALLOW FWD   192.168.1.10               # purrbrews cellar: komodo periphery on sieve
+        [ 4] 22/tcp                     ALLOW IN    100.64.0.0/10              # purrbrews cellar: ssh over the tailnet
+        [ 5] 9120/tcp (v6)              ALLOW FWD   Anywhere (v6)              # purrbrews cellar: komodo core from LAN
+        ''')
+
+    def test_stale_firewall_rules_are_listed_and_pruned_newest_first_never_ssh(self):
+        (self.work / 'ufw-status').write_text(self.UFW)
+        self.write('stacks/g/komodo/firewall', 'route tcp 9120 $SIEVE_LAN_IP  # komodo periphery on sieve\n')
+        to = self.commit('komodo firewall')
+        self.git('checkout', '-q', '--detach', self.base)
+        plan = self.node('plan', to, check=0).stdout
+        self.assertIn('@@stale-firewall 2', plan)
+        out = self.node('apply', to, '--prune-firewall', check=0).stdout
+        calls = self.calls_list()
+        self.assertIn('firewall.sh', calls)
+        deletes = [c for c in calls if c.startswith('ufw --force delete')]
+        self.assertEqual(deletes, ['ufw --force delete 5', 'ufw --force delete 2'])
+        self.assertLess(calls.index('firewall.sh'), calls.index(deletes[0]), 'the new rules go in first')
+        self.assertIn('deleted:', out)
+
+    def test_without_the_flag_no_rule_is_deleted(self):
+        (self.work / 'ufw-status').write_text(self.UFW)
+        self.write('stacks/g/komodo/firewall', 'route tcp 9120 $SIEVE_LAN_IP  # komodo periphery on sieve\n')
+        to = self.commit('komodo firewall')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.node('apply', to, check=0)
+        self.assertFalse([c for c in self.calls_list() if c.startswith('ufw --force')])
+
+    # ── back ────────────────────────────────────────────────────────────────
+    def test_back_recreates_on_the_old_commit_but_leaves_a_migrated_database_alone(self):
+        self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('two')
+        self.git('checkout', '-q', '--detach', self.base)
+        stub(self.root / 'nodes/cellar/backup.sh',
+             'mkdir -p "$WORK/dumps/cellar/homeassistant"; echo x > "$WORK/dumps/cellar/homeassistant/ha.gz"\n')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/backup.sh')
+        self.node('apply', to, check=0)
+        self.calls.write_text('')
+        out = self.node('back', check=0).stdout
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+        self.assertEqual([c.split()[1] for c in self.calls_list() if ' up ' in c], ['komodo'])
+        self.assertIn('homeassistant: left on the new image', out)
+        self.assertFalse((self.work / 'state/last').exists())
+
+
+@unittest.skipUnless(os.name == 'posix' and BASH, 'needs POSIX Bash')
+class FleetFromTheMac(unittest.TestCase):
+    PW = 'tabby-secret-42'
+    SHA = 'a' * 40
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.work = Path(self.tmp.name)
+        self.bin = self.work / 'bin'
+        self.bin.mkdir()
+        # ssh: records its arguments and what came on stdin; sieve doesn't answer
+        stub(self.bin / 'ssh', f'''
+            for a in "$@"; do last="$a"; done
+            for a in "$@"; do case "$a" in barista@*) host="${{a#barista@}}" ;; esac; done
+            echo "ARGS $*" >> "$WORK/argv"
+            [ "$host" = 192.168.1.10 ] && exit 255
+            case "$last" in
+              true) exit 0 ;;
+              *rev-parse*) echo {self.SHA} ;;
+              bash\\ -s*) cat > "$WORK/stdin-$host"; mode="$(echo "$last" | cut -d' ' -f4)"
+                         echo "$host $mode" >> "$WORK/runs"
+                         case "$mode" in plan) echo '@@result planned' ;; apply) echo '@@result done' ;; esac ;;
+            esac
+            ''')
+        stub(self.bin / 'stty', 'exit 0\n')
+        self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', WORK=str(self.work),
+                        PURRBREWS_LOG_DIR=str(self.work / 'logs'))
+
+    def fleet(self, *args, answers=''):
+        return subprocess.run([BASH, str(FLEET_SCRIPT), *args], input=f'{self.PW}\n{answers}', env=self.env,
+                              capture_output=True, text=True)
+
+    def test_dry_run_plans_every_answering_node_in_order_and_changes_nothing(self):
+        done = self.fleet()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        runs = (self.work / 'runs').read_text().split('\n')
+        self.assertEqual([r for r in runs if r], ['192.168.1.12 plan', '192.168.1.11 plan', '192.168.1.14 plan',
+                                                  '192.168.1.13 plan'])
+        self.assertIn("skipped: sieve (192.168.1.10) doesn't answer", done.stdout)
+        self.assertIn(f'--apply --to {self.SHA}', done.stdout)
+
+    def test_the_password_goes_on_stdin_only_never_on_a_command_line_or_in_the_log(self):
+        self.fleet()
+        self.assertNotIn(self.PW, (self.work / 'argv').read_text())
+        self.assertIn(self.PW + '\n', (self.work / 'stdin-192.168.1.12').read_text())
+        for log in (self.work / 'logs').iterdir():
+            self.assertNotIn(self.PW, log.read_text())
+
+    def test_apply_asks_once_then_updates_node_by_node(self):
+        done = self.fleet('--apply', answers='yes\n')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        runs = [r for r in (self.work / 'runs').read_text().split('\n') if r]
+        self.assertEqual(runs[4:], ['192.168.1.12 apply', '192.168.1.11 apply', '192.168.1.14 apply',
+                                    '192.168.1.13 apply'])
+
+    def test_no_yes_no_update(self):
+        done = self.fleet('--apply', answers='no\n')
+        self.assertEqual(done.returncode, 1)
+        self.assertNotIn('apply', (self.work / 'runs').read_text())
+
+    def test_back_needs_one_node(self):
+        self.assertEqual(self.fleet('--back').returncode, 1)
+
+    def test_the_node_side_hands_the_password_to_sudo_and_runs_the_commit_s_script(self):
+        """The boot text, run through bash as ssh would on a node, with git standing in for the checkout."""
+        stub(self.bin / 'git', '''
+            case "$*" in
+              *show*) printf '%s\\n' 'echo "ARGS $*"; [ "$(sh "$SUDO_ASKPASS")" = "$TEST_PW" ] && echo PW_OK; command -v sudo' ;;
+            esac
+            exit 0
+            ''')
+        boot = FLEET_SCRIPT.read_text().split("<<'NODE_BOOT'\n", 1)[1].split('\nNODE_BOOT\n', 1)[0]
+        stream = boot.replace('IFS= read -r PURRBREWS_SUDO_PW\n', f'IFS= read -r PURRBREWS_SUDO_PW\n{self.PW}\n', 1)
+        sudo_ok = subprocess.run(['sudo', '-n', 'true'], capture_output=True).returncode == 0
+        if not sudo_ok:
+            self.skipTest('needs passwordless sudo to stand in for the node')
+        done = subprocess.run([BASH, '-s', '--', 'plan', self.SHA, 'komodo'], input=stream, capture_output=True,
+                              text=True, env=dict(self.env, TEST_PW=self.PW))
+        self.assertIn(f'ARGS plan {self.SHA} komodo', done.stdout, done.stderr)
+        self.assertIn('PW_OK', done.stdout)
+        self.assertTrue(done.stdout.strip().endswith('/sudo'), 'sudo resolves to the askpass shim')
+
+
+if __name__ == '__main__':
+    unittest.main()
