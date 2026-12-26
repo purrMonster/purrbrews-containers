@@ -147,7 +147,7 @@ it, check a login and a chat.
 
 - Immich 3.2.1 → 3.3.1: server on percolator and ML on roastery together;
   check an upload gets its thumbnails and faces.
-- Traefik 3.7.14 has security changes:
-  [its migration notes](https://doc.traefik.io/traefik/v3.7/migrate/v3/#v3714).
+- Traefik 3.7 → 3.8: [its migration notes](https://doc.traefik.io/traefik/v3.8/migrate/v3/).
+  On percolator every route passes the CrowdSec plugin, so check one app right after.
 - After any change to sieve (Pi-hole, Unbound, Gatus, ntfy, cloudflared): check
   resolution, DHCP, and both alert paths.
