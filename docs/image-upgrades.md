@@ -148,6 +148,36 @@ copy `openwebui/webui.db` with the app stopped, then set
 `OPENWEBUI_UPGRADE_READY=0.14.3`. Python tools and functions must be `async`
 from 0.14 on; it converts simple ones and names any it can't.
 
+### n8n 2 → 3
+
+One way: there is no going back to 2.x on the same data.
+
+1. On 2.48.4, open *Settings → Migration Report* and fix what it lists.
+2. With n8n stopped, copy `${DATA_DIR}/n8n`. The key it needs is
+   `N8N_ENCRYPTION_KEY`, in the node's secrets.
+3. `./compose.sh n8n up -d`. If it stops with "Both … binaryData and … storage
+   exist", move what's in `binaryData` into `storage` and remove `binaryData`.
+4. Open each active workflow and run it once.
+
+Code steps now stop after 60 seconds (`N8N_RUNNERS_TASK_TIMEOUT` raises it), and
+community nodes that n8n hasn't verified no longer load.
+
+### pgvector 0.8 → 1.0
+
+The image brings the new library; the database keeps the old extension until it
+is told. After `./compose.sh postgres-vector up -d` on grinder:
+
+```bash
+sudo docker exec postgres-vector sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER EXTENSION vector UPDATE" -c "\dx vector"'
+```
+
+It should print version 1.0.0. The Postgres major stays 16, but the image's
+Debian is newer and sorts text differently, so rebuild the indexes once too:
+
+```bash
+sudo docker exec postgres-vector sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "REINDEX DATABASE \"$POSTGRES_DB\"" -c "ALTER DATABASE \"$POSTGRES_DB\" REFRESH COLLATION VERSION"'
+```
+
 ## Others worth a look before deploying
 
 - Immich 3.2.1 → 3.3.1: server on percolator and ML on roastery together;
