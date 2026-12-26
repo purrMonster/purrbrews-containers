@@ -18,7 +18,7 @@
 # An app is updated when it runs here already and the commit changes its files (anything but docs,
 # backup and firewall lists) or pins an image it doesn't run. Nothing that isn't running is started.
 # Apply, in this order, stopping at the first failure:
-#   1. checks: not root, no local changes, <commit> on main and newer, not in the backup window
+#   1. checks: not root, no edits to files in git (stray files are named and left), <commit> on main and newer, not in the backup window
 #   2. checks out <commit>; runs <app>/update-prepare.sh where an app has one, which does by script
 #      what a hand used to (Authelia: korat and the bot groups in LLDAP; Open WebUI: its gate); then
 #      asks each app before anything else: <app>/update-check.sh if it has
@@ -327,10 +327,31 @@ begin_state() {  # begin_state <to>: remembers the commit this update started fr
   printf '%s\n' "$1" > "$s/to"
 }
 
+# clean_tree <commit> [plan]: an edit to a file git tracks stops the update, because the checkout would
+# lose it. A file git doesn't know about (a key copied to the wrong folder, say) is left where it is and
+# named, unless <commit> has something at that path, which the checkout would trip over. With plan,
+# says what --apply would do instead of refusing.
+clean_tree() {
+  local to="$1" how="${2:-}" path stray=() blocking=''
+  [[ -z "$(git_r status --porcelain --untracked-files=no)" ]] \
+    || blocking="$ROOT has local changes to files in git: git -C $ROOT status"
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    if git_r cat-file -e "$to:${path%/}" 2>/dev/null; then
+      [[ -n "$blocking" ]] || blocking="$path isn't in git here, but $to has something at that path; move it out of $ROOT first"
+    else
+      stray+=("$path")
+    fi
+  done < <(git_r ls-files --others --exclude-standard --directory)
+  (( ${#stray[@]} == 0 )) || note "not part of the repo, left where they are: ${stray[*]}"
+  [[ -n "$blocking" ]] || return 0
+  if [[ "$how" == plan ]]; then note "--apply will stop here: $blocking"; mark "dirty"; else refuse "$blocking"; fi
+}
+
 guards() {  # guards <to>
   [[ $EUID -ne 0 ]] || refuse "run this as barista, not with sudo."
   [[ -d "$ROOT/.git" ]] || refuse "$ROOT isn't a checkout."
-  [[ -z "$(git_r status --porcelain)" ]] || refuse "$ROOT has local changes: git -C $ROOT status"
+  clean_tree "$1"
   git_r merge-base --is-ancestor "$1" origin/main || refuse "$1 isn't on main, so it wasn't merged."
   local hour
   hour="$(TZ=Asia/Kolkata date +%-H)"
@@ -474,6 +495,7 @@ do_plan() {
   local to="$1" from
   from="$(cat "$STATE_HOME/current/from" 2>/dev/null || git_r rev-parse HEAD)"
   git_r merge-base --is-ancestor "$from" "$to" || refuse "this node is on a commit that $to doesn't contain."
+  clean_tree "$to" plan
   build_plan "$from" "$to"
   only_filter
   show_plan "$from" "$to"
@@ -623,7 +645,7 @@ do_back() {
   if [[ -d "$STATE_HOME/current" ]]; then s="$STATE_HOME/current"; else s="$STATE_HOME/last"; fi
   [[ -f "$s/from" ]] || refuse "no update is recorded here, so there is nothing to go back to."
   [[ $EUID -ne 0 ]] || refuse "run this as barista, not with sudo."
-  [[ -z "$(git_r status --porcelain)" ]] || refuse "$ROOT has local changes: git -C $ROOT status"
+  clean_tree "$(cat "$s/from")"
   log "Back to $(git_r log -1 --format='%h %s' "$(cat "$s/from")")"
   git_r checkout -q --detach "$(cat "$s/from")"
   cd "$ROOT/nodes/$NODE"

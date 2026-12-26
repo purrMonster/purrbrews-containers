@@ -57,7 +57,7 @@ Then, in order (`node.conf`), checking each before the next:
 
 - **Other nodes' agents need two things from here.** Komodo Periphery on a node
   needs cellar's `/srv/data/komodo/keys/core.pub` copied into its
-  `komodo-periphery/keys/`, and an onboarding key from Komodo's UI (Settings →
+  `stacks/fleet-management/komodo-periphery/keys/`, and an onboarding key from Komodo's UI (Settings →
   onboarding) for its first connect. Scrutiny collectors just need
   `CELLAR_LAN_IP`, which is in `stacks/fleet.env`.
 - **Scrutiny has two ways in, on purpose.** Through Traefik it sits behind

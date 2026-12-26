@@ -145,6 +145,34 @@ class NodeUpdate(unittest.TestCase):
         self.assertIn('@@result refused', self.node('apply', unmerged, check=3).stdout)
         self.assertEqual(self.calls_list(), [])
 
+    def test_a_stray_folder_is_named_and_left_and_the_update_goes_on(self):
+        self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')
+        to = self.commit('ha')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.write('nodes/cellar/komodo-periphery/keys/core.pub', 'public key\n')   # copied to the wrong folder
+        plan = self.node('plan', to, check=0).stdout
+        self.assertIn('left where they are: nodes/cellar/komodo-periphery/', plan)
+        self.assertNotIn('--apply will stop', plan)
+        stub(self.root / 'nodes/cellar/backup.sh',
+             'echo "backup.sh $*" >> "$WORK/calls"; mkdir -p "$WORK/dumps/cellar/homeassistant"; echo x > "$WORK/dumps/cellar/homeassistant/ha.gz"\n')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/backup.sh')
+        self.assertIn('@@result done', self.node('apply', to, check=0).stdout)
+        self.assertTrue((self.root / 'nodes/cellar/komodo-periphery/keys/core.pub').exists(), 'the stray file is kept')
+
+    def test_an_edited_tracked_file_or_a_stray_file_in_the_way_stops_it(self):
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('komodo')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.write('stacks/g/komodo/docker-compose.yml', 'services: {}\n')   # in the way of the checkout
+        plan = self.node('plan', to, check=0).stdout
+        self.assertIn('--apply will stop here', plan)
+        self.assertIn('@@result refused', self.node('apply', to, check=3).stdout)
+        (self.root / 'stacks/g/komodo/docker-compose.yml').unlink()
+        self.write('nodes/cellar/node.conf', 'APPS=(traefik)\n')            # an edit to a file in git
+        done = self.node('apply', to, check=3)
+        self.assertIn('local changes to files in git', done.stdout + done.stderr)
+        self.assertEqual(self.calls_list(), [])
+
     # ── apply ───────────────────────────────────────────────────────────────
     def test_apply_goes_in_node_order_and_recreates_only_when_files_changed(self):
         self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')

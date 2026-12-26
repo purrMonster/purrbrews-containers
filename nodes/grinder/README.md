@@ -62,7 +62,7 @@ sudo install -m 0644 /tmp/ca.crt /srv/data/mail-relay/tls-public/ca.crt
 ```
 
 `--all` goes in `node.conf` order: database and embedding worker first, then the
-apps, then Traefik and the agents (copy `komodo-periphery/keys/core.pub` from cellar
+apps, then Traefik and the agents (copy `stacks/fleet-management/komodo-periphery/keys/core.pub` from cellar
 first). `compose.sh` creates every data directory before its app starts, including
 n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
 
