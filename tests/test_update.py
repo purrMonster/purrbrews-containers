@@ -519,7 +519,7 @@ class FleetFromTheMac(unittest.TestCase):
         self.assertNotIn('Held for later', out)
 
     def test_a_value_is_carried_between_nodes_without_being_shown_or_logged(self):
-        secret = 'b64sekret'
+        fake = 'b64fakevalue'  # a stand-in, not a real value
         stub(self.bin / 'ssh', f'''
             for a in "$@"; do last="$a"; done
             for a in "$@"; do case "$a" in barista@*) host="${{a#barista@}}" ;; esac; done
@@ -532,7 +532,7 @@ class FleetFromTheMac(unittest.TestCase):
                            *:plan) echo '@@result planned' ;;
                            *:apply) echo '@@result done' ;;
                            192.168.1.12:relay-list) echo '@@relay komodo KOMODO_OIDC percolator authelia KOMODO_OIDC_CLIENT_SECRET' ;;
-                           192.168.1.11:relay-get) echo '@@value {secret}' ;;
+                           192.168.1.11:relay-get) echo '@@value {fake}' ;;
                            192.168.1.12:relay-get) echo '@@value -' ;;
                            192.168.1.12:relay-set) echo "$value" > "$WORK/set-value"; echo '@@relayed komodo KOMODO_OIDC' ;;
                            *:relay-list) : ;;
@@ -543,11 +543,11 @@ class FleetFromTheMac(unittest.TestCase):
         done = subprocess.run([BASH, str(FLEET_SCRIPT), '--apply'], input=f'{self.PW}\nyes\n', env=env,
                               capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual((self.work / 'set-value').read_text().strip(), secret, 'the value reached the node that needs it')
+        self.assertEqual((self.work / 'set-value').read_text().strip(), fake, 'the value reached the node that needs it')
         self.assertIn('cellar komodo KOMODO_OIDC: carried over from percolator', done.stdout)
-        self.assertNotIn(secret, done.stdout + done.stderr)
+        self.assertNotIn(fake, done.stdout + done.stderr)
         for log in (self.work / 'logs').iterdir():
-            self.assertNotIn(secret, log.read_text())
+            self.assertNotIn(fake, log.read_text())
 
     def test_the_node_side_hands_the_password_to_sudo_and_runs_the_commit_s_script(self):
         """The boot text, run through bash as ssh would on a node, with git standing in for the checkout."""
