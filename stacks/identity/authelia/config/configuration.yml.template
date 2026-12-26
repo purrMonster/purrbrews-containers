@@ -190,6 +190,12 @@ identity_providers:
             subject:
               - 'group:${LLDAP_ADMIN_GROUP}'
               - 'group:${LLDAP_HOUSEHOLD_GROUP}'
+      # Komodo (cellar) is root on every node: admins only.
+      admins:
+        default_policy: deny
+        rules:
+          - policy: ${AUTH_POLICY}
+            subject: ['group:${LLDAP_ADMIN_GROUP}']
     # meowGram's backend checks the access token itself (a JWT, see its
     # client below), so the name it shows people has to be in that token.
     claims_policies:
@@ -401,6 +407,27 @@ identity_providers:
         access_token_signed_response_alg: 'none'
         userinfo_signed_response_alg: 'none'
         token_endpoint_auth_method: 'client_secret_post'
+
+      - client_id: 'komodo'
+        client_name: 'Komodo'
+        # On cellar, like Home Assistant: both halves of the secret are in
+        # authelia/secrets.conf and the plaintext is pasted on cellar
+        # (stacks/fleet-management/komodo/secrets.conf). Shape from
+        # Authelia's Komodo guide; registration is off in Komodo, so only an
+        # account that linked this login gets in.
+        client_secret: '${KOMODO_OIDC_CLIENT_SECRET_HASH}'
+        public: false
+        authorization_policy: 'admins'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://komodo.${DOMAIN}/auth/oidc/callback'
+        scopes: ['openid', 'profile', 'email']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        access_token_signed_response_alg: 'none'
+        userinfo_signed_response_alg: 'none'
+        token_endpoint_auth_method: 'client_secret_basic'
 
       - client_id: 'freshrss'
         client_name: 'FreshRSS'
