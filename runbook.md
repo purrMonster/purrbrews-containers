@@ -160,7 +160,10 @@ files. Gatus's `vaultwarden admin` check moves from `behind-sso` to `own-login`.
   as long as the provider's refresh token, unless `SSO_AUTH_ONLY_NOT_SESSION` is set. Authelia's
   `identity_providers.oidc` has no `lifespans` here, so its refresh token lasts its default 1h30m: any client
   idle longer than that fails its next refresh and is signed out. The vault timeout only decides locking.
-  **Inferred from the config and both projects' docs, not yet seen in the logs** (the checks below).
+  **Confirmed in percolator's logs (owner's output, 2026-12-26 12:45 IST):** a refresh at 17:57:26 IST on
+  2026-12-24 succeeded; the next, at 19:50:49, got `invalid_grant` from Authelia ("Refresh Token expired at
+  13:57:26 UTC", 90 minutes after the last one) and Vaultwarden answered 400, signing the client out. The node
+  runs 1.37.5, so PR 154's 1.38.0 isn't deployed and isn't the cause. No `sso_` overrides in `config.json`.
 
 **Evidence.** `python -m pytest tests` as a non-root user: 126 passed, 7 skipped (they need root, restic or
 rsync). Read the rendered labels and template by eye. Not run in a real Traefik.
@@ -175,7 +178,7 @@ sudo sh -c 'test -f /srv/data/vaultwarden/config.json && grep -oE "\"sso[a-z_]*\
 ```
 
 Refresh errors in either log around the times of the logouts confirm the cause. Any `sso_` key in `config.json`
-would override this change and has to go.
+would override this change and has to go. (Run on 2026-12-26: both confirmed it, and there were no overrides.)
 
 **Deploying.** Everyone must know their vault email and master password first (they type the master password
 today, after Authelia). This pins 1.38.0 from PR 154, which upgrades the database one way: a working percolator
