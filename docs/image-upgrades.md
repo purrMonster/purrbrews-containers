@@ -109,7 +109,7 @@ notes; optional sharing formats are not enabled here.
 > install; they were written for 1.10 → 1.41.0 and still apply.
 
 The pin is the version Karakeep's own compose pins for the release we run
-(v1.55.0 for Karakeep 0.35.0), not the newest Meilisearch: Karakeep is only tested against that one.
+(v1.55.0 for Karakeep 0.36.0), not the newest Meilisearch: Karakeep is only tested against that one.
 Move it when Karakeep's compose moves, and raise the `getmeili/meilisearch`
 ignore rule in `.github/dependabot.yml` with it.
 
@@ -126,7 +126,7 @@ import into the new one ([Meilisearch's guide](https://www.meilisearch.com/docs/
 Going back: restore the moved directory and the old image.
 
 Karakeep's browser moved to upstream's own `karakeep-chrome` image, configured
-as in [Karakeep's compose](https://github.com/karakeep-app/karakeep/blob/v0.35.0/docker/docker-compose.yml).
+as in [Karakeep's compose](https://github.com/karakeep-app/karakeep/blob/v0.36.0/docker/docker-compose.yml).
 Check a new bookmark gets its screenshot.
 
 ### Traccar 6.2 → 6.16
