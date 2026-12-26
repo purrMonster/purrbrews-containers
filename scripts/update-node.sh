@@ -61,7 +61,11 @@ refuse() { printf '\nREFUSED: %s\n' "$*" >&2; mark result refused; exit 3; }
 stop() {   # stop <what failed> [how to look]
   printf '\nSTOPPED: %s\n' "$1" >&2
   [[ -z "${2:-}" ]] || printf '  look: %s\n' "$2" >&2
-  printf '  The apps before it are updated; nothing after it ran.\n' >&2
+  if [[ -s "$STATE_HOME/current/done" ]]; then
+    printf '  The apps before it are updated; nothing after it ran.\n' >&2
+  else
+    printf '  Nothing was restarted on this node in this run.\n' >&2
+  fi
   printf '  Fix it and run the update again (it carries on), or go back: update-fleet.sh --back --node %s\n' "$NODE" >&2
   mark result failed
   exit 1
@@ -451,6 +455,15 @@ verify_all() {  # update-verify.sh of every running app that has one
   done < <(apps_at HEAD)
 }
 
+# optional_db_only <app>: every database its backup file dumps is marked optional (one the app only
+# creates once it's set up, like FreshRSS before its first user)
+optional_db_only() {
+  local path lines
+  path="$(app_path HEAD "$1")"
+  lines="$(git_r show "HEAD:$path/backup" 2>/dev/null | grep -E '^[[:space:]]*(pg|mongo|sqlite)[[:space:]]' || true)"
+  [[ -n "$lines" ]] && ! grep -qvE '[[:space:]]optional[[:space:]]*$' <<< "$lines"
+}
+
 dump_first() {  # dump_first <app...>: a fresh, read-back dump of each, copied out of the dump store
   local stamp marker dumps app fresh
   stamp="$(date +%Y%m%d-%H%M%S)"
@@ -460,6 +473,11 @@ dump_first() {  # dump_first <app...>: a fresh, read-back dump of each, copied o
   sudo "$ROOT/nodes/$NODE/backup.sh" dump || note "the dump reported a problem (above); checking the apps that change"
   for app in "$@"; do
     fresh="$(sudo find "$dumps/$NODE/$app" -maxdepth 1 -type f -newer "$marker" 2>/dev/null | head -n1 || true)"
+    if [[ -z "$fresh" ]] && optional_db_only "$app" \
+       && [[ -z "$(sudo find "$dumps/$NODE/$app" -type f 2>/dev/null | head -n1 || true)" ]]; then
+      note "$app: no database yet (its backup file marks it optional and it was never dumped), so nothing to lose"
+      continue
+    fi
     if [[ -z "$fresh" ]]; then rm -f "$marker"; git_r checkout -q --detach "$FROM_HEAD"; stop "no fresh dump of $app, so nothing was updated." "sudo ./backup.sh dump"; fi
     sudo install -d -m 700 "$COPIES/$stamp"
     sudo cp -a "$dumps/$NODE/$app" "$COPIES/$stamp/"

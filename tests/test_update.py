@@ -191,6 +191,23 @@ class NodeUpdate(unittest.TestCase):
         self.assertFalse([c for c in self.calls_list() if ' up ' in c])
         self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
 
+    def test_an_optional_database_that_never_existed_does_not_block_but_a_missing_new_dump_does(self):
+        self.write('stacks/g/homeassistant/backup', 'sqlite ha homeassistant/*.db  optional\n')
+        self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')
+        to = self.commit('ha, database optional')
+        self.git('checkout', '-q', '--detach', self.base)
+        out = self.node('apply', to, check=0)
+        self.assertIn('homeassistant: no database yet', out.stdout)
+        self.assertIn('homeassistant', ' '.join(c for c in self.calls_list() if ' up ' in c))
+        # once a dump has existed, a missing fresh one stops the update again
+        self.git('checkout', '-q', '--detach', self.base)
+        shutil.rmtree(self.work / 'state', ignore_errors=True)
+        (self.work / 'dumps/cellar/homeassistant').mkdir(parents=True)
+        (self.work / 'dumps/cellar/homeassistant/old.gz').write_text('x')
+        out = self.node('apply', to, check=1)
+        self.assertIn('no fresh dump of homeassistant', out.stderr)
+        self.assertIn('Nothing was restarted on this node', out.stderr)
+
     def test_an_unanswered_optional_question_holds_the_app_and_skips_setup(self):
         # setup-secrets.sh can't ask without a terminal, and an optional key it can't ask lands blank for good
         self.write('stacks/g/komodo/secrets.conf', 'KOMODO_JWT  hex 64\nKOMODO_OIDC  prompt optional pasted from percolator\n')
