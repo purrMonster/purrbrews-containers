@@ -442,7 +442,7 @@ class Layout(unittest.TestCase):
             self.assertEqual(ignored.returncode, 0, path)
 
     def test_secrets_conf_kinds(self):
-        kinds = {'hex', 'base64', 'value', 'prompt', 'copy', 'mirror', 'hash', 'rsa'}
+        kinds = {'hex', 'base64', 'value', 'prompt', 'copy', 'mirror', 'hash', 'rsa', 'from'}
         for spec in STACKS.glob('*/*/secrets*.conf'):
             for line in spec.read_text().splitlines():
                 fields = line.split()
@@ -452,6 +452,10 @@ class Layout(unittest.TestCase):
                 self.assertIn(fields[1], kinds, f'{spec}: {line}')
                 if fields[1] in ('copy', 'mirror'):
                     self.assertTrue(app(fields[2]).is_dir(), f'{spec}: {line}')
+                if fields[1] == 'from':   # <node> <app> <KEY>, carried by scripts/update-fleet.sh
+                    self.assertIn(fields[2], NODES, f'{spec}: {line}')
+                    self.assertIn(fields[3], node_conf(fields[2])['APPS'] + node_conf(fields[2])['TOOLS'], f'{spec}: {line}')
+                    self.assertRegex(fields[4], r'^[A-Z_][A-Z0-9_]*$', f'{spec}: {line}')
 
     # Every registry image by tag and digest: the tag says what it is, the digest
     # makes a routine pull change nothing (a `main` or `latest` included), and
