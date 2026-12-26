@@ -21,7 +21,7 @@
 # 2026-11-18).
 services:
   voice-satellite:
-    image: ghcr.io/ohf-voice/linux-voice-assistant:1.1.18@sha256:089f321a4e7408c61fbcd1ec691eb073961be022d651139f32b0dbead9b2af58
+    image: ghcr.io/ohf-voice/linux-voice-assistant:2.2.1@sha256:122c6ebf06f7329211c17c19a79d610167e46b75335be60906277368362aa4b9
     container_name: voice-satellite
     restart: unless-stopped
     network_mode: host
@@ -47,10 +47,13 @@ services:
       # The peripheral API (buttons, LEDs) listens on every address by
       # default; there are none here.
       DISABLE_PERIPHERAL_API: "1"
+      # Tells the image this file uses 2.x's folders; it assumes 1.x otherwise.
+      LVA_COMPOSE_VERSION: "2"
     volumes:
       - /run/user/${PUID:?}:/run/user/${PUID:?}
-      # Downloaded wake words, and the preferences HA sets (wake word, mute).
-      - ${DATA_DIR:?}/voice-satellite/local:/app/local
+      # Wake words HA sent (2.x keeps them apart from the built-in ones), and
+      # the preferences HA sets (wake word, mute).
+      - ${DATA_DIR:?}/voice-satellite/wakewords:/app/wakewords/downloaded
       - ${DATA_DIR:?}/voice-satellite/configuration:/app/configuration
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
