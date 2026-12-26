@@ -24,8 +24,8 @@ transcribed and its reply spoken by its own ThinkCentre.
 
 | App | Image | Port, open to | Does |
 |---|---|---|---|
-| `whisper` | `rhasspy/wyoming-whisper` 3.8.1 | tcp/10300, cellar only | speech to text (faster-whisper, CPU) |
-| `piper` | `rhasspy/wyoming-piper` 2.5.3 | tcp/10200, cellar only | text to speech |
+| `whisper` | `rhasspy/wyoming-whisper` 3.13.0 | tcp/10300, cellar only | speech to text (faster-whisper, CPU) |
+| `piper` | `rhasspy/wyoming-piper` 2.5.7 | tcp/10200, cellar only | text to speech |
 | `voice-satellite` | `ghcr.io/ohf-voice/linux-voice-assistant` 1.1.18 | tcp/6053 and mDNS, cellar only | wake word, mic in, speaker out |
 
 The Wyoming protocol and the ESPHome API have no authentication of their own, so
