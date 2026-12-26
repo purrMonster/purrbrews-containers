@@ -1333,13 +1333,64 @@ class FileAndDAVReplacement(unittest.TestCase):
             self.assertEqual(set(client['grant_types']), {'authorization_code', 'refresh_token'})
         policies = oidc['authorization_policies']
         deny = policies['household']['rules'][0]
-        self.assertEqual(deny, {'policy': 'deny', 'subject': ['group:opencloud_bot_accounts']})
+        self.assertEqual(deny['policy'], 'deny')
+        self.assertIn('group:opencloud_bot_accounts', deny['subject'])
         self.assertEqual(policies['opencloud']['default_policy'], 'deny')
-        self.assertEqual(policies['opencloud']['rules'][1]['policy'], '${AUTH_POLICY}')
+        self.assertEqual(policies['opencloud']['rules'][0],
+                         {'policy': 'one_factor', 'subject': ['group:opencloud_bot_accounts']})
+        self.assertEqual(policies['opencloud']['rules'][-1]['policy'], '${AUTH_POLICY}')
         mapping = yaml.safe_load((app('opencloud') / 'config/proxy.yaml.template').read_text())
         self.assertEqual(mapping['role_assignment']['oidc_role_mapper']['role_mapping'], [
             {'role_name': 'admin', 'claim_value': '${LLDAP_ADMIN_GROUP}'},
-            {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'}])
+            {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'},
+            {'role_name': 'user', 'claim_value': 'opencloud_bot_accounts'}])
+
+    # Each bot group and the one host it may open (LLDAP README, "Bots and service accounts").
+    BOT_HOSTS = {
+        'group:opencloud_bot_accounts': 'opencloud.${DOMAIN}',
+        'group:llm_api_group': 'llm.${DOMAIN}',
+        'group:perch_api_group': 'gatus-api.${DOMAIN}',
+        'group:${CAFE_WALL_GROUP}': 'cafe.${DOMAIN}',
+        'group:service_accounts': None,
+    }
+
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_every_bot_group_opens_its_one_host_and_nothing_else(self):
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        deny_all = [i for i, r in enumerate(rules)
+                    if r.get('domain_regex') == '^.*$' and r['policy'] == 'deny'
+                    and set(r['subject']) == set(self.BOT_HOSTS)]
+        self.assertEqual(len(deny_all), 1, 'one deny-everywhere rule names every bot group')
+        deny_all = deny_all[0]
+        for i, rule in enumerate(rules):
+            subjects = set(rule.get('subject') or [])
+            bots = subjects & set(self.BOT_HOSTS)
+            if i < deny_all:
+                # Above the deny: only a bot's own allow, for its own host, one group per rule.
+                self.assertEqual(len(subjects), 1, rule)
+                group = subjects.pop()
+                self.assertIn(group, self.BOT_HOSTS, rule)
+                self.assertEqual(rule.get('domain'), self.BOT_HOSTS[group], rule)
+                self.assertEqual(rule['policy'], 'one_factor', rule)
+            elif i > deny_all:
+                # Below it no rule names a bot group, and every human rule comes after it.
+                self.assertFalse(bots, rule)
+        # OIDC: every policy denies every bot group before any person may pass,
+        # except OpenCloud's own bot group on OpenCloud's clients.
+        for name, policy in config['identity_providers']['oidc']['authorization_policies'].items():
+            self.assertEqual(policy['default_policy'], 'deny', name)
+            denied = set()
+            for rule in policy['rules']:
+                if rule['policy'] == 'deny':
+                    denied |= set(rule['subject'])
+                    continue
+                for group in rule['subject']:
+                    if group in self.BOT_HOSTS:
+                        self.assertEqual((name, group), ('opencloud', 'group:opencloud_bot_accounts'))
+                    else:
+                        self.assertTrue(set(self.BOT_HOSTS) <= denied | {'group:opencloud_bot_accounts'},
+                                        f'{name}: people are allowed before every bot group is denied')
 
     @unittest.skipUnless(yaml, 'needs PyYAML')
     def test_enrolment_rule_asks_for_two_factor_on_a_host_nothing_serves(self):

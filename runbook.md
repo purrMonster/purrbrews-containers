@@ -144,6 +144,34 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-26 — Bots: one group per job, denied everywhere else
+
+**What.** Authelia's template now lets each bot group open its one host and then denies every bot group
+(`service_accounts`, `opencloud_bot_accounts`, `llm_api_group`, `perch_api_group`, the wall group) on every
+other host and in every OIDC policy, above every human rule. OpenCloud gives `opencloud_bot_accounts` its user
+role, so pixiebob no longer needs household. LLDAP's README lists every bot, its groups and what it can reach.
+**Why.** The owner's user check (2026-12-26) found `luwak`, `abyssinian` and `scottishfold` in
+`purrbrews_household`, so each password opened every household app, Vaultwarden included. The owner asked for a
+bot group per job with everything else blocked.
+**Evidence.** Authelia 4.39.28's `validate-config` accepts the rendered template with the same four warnings as
+`main`. Both templates ran side by side with a file backend and made-up users, through `forward-auth-basic`:
+people and correctly grouped bots got the same answers on both; a bot also in household got every household host
+on `main` and none on this branch; an LLM account also in household got only `llm.` here. Fleet tests:
+122 passed, 13 skipped; the new bot test fails on `main`.
+**Not checked.** OIDC sign-ins as a bot (covered by the config test only), the real LLDAP and nodes.
+**Rollout (owner, LLDAP UI first, then percolator and grinder).**
+1. LLDAP: create any missing groups (`llm_api_group`, `perch_api_group`, `opencloud_bot_accounts`, the wall
+   group); `service_accounts` and `lldap_strict_readonly` exist. Remove `luwak`, `abyssinian` and `scottishfold`
+   from `purrbrews_household`; add `scottishfold` to `lldap_strict_readonly`; keep all three in `service_accounts`.
+2. percolator: `git checkout <reviewed commit> && ./render-configs.sh && ./compose.sh authelia up -d --force-recreate`.
+3. grinder: `./render-configs.sh && ./compose.sh opencloud up -d --force-recreate`.
+4. Check: Radicale accepts a household login; the user check script shows no bot in a human group; people sign in as before.
+**How to undo.** Revert, render and recreate Authelia (and OpenCloud). Group changes in LLDAP are kept either way.
+Names for bots not made yet (owner asked Claude to pick, 2026-12-26): `manx` (purrCafe's fleet panel), `ragdoll`
+(the wall screen), `siamese` (pourOver's model account), `korat` (Authelia's directory login, its own PR).
+**Where we stopped / next step.** Owner reviews and merges; then the rollout above. `abyssinian`'s job is to confirm.
+— Claude
+
 ## 2026-12-26 — Vaultwarden off Authelia: its own login, and no more logouts
 
 **What.** Vaultwarden signs in with email and master password again (`SSO_ENABLED`, `SSO_ONLY` and the other
