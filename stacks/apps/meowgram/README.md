@@ -140,6 +140,14 @@ read -rs KEY && printf %s "$KEY" | sudo install -o 10001 -g "$(id -g)" -m 440 /d
 
 The photos are in grinder's Immich and its backup, not in this app's dump.
 
+### 3.0.1: security updates only
+
+3.0.1 is 3.0.0 with newer Go libraries (pgx 5.9.2, go-jose 4.1.6, gRPC 1.83.2,
+OpenTelemetry 1.47.0); 3.0.0's image still has the vulnerable pgx and go-jose.
+Same schema (10), same settings and secrets, so everything under 3.0.0 above holds,
+dump first included. Coming from 3.0.0 it's a plain image swap; coming from 2.0.0
+it's the 3.0.0 upgrade.
+
 **Way back** for either: set it to `false` and run `up -d` again. Messages stay;
 photos show again when it's back on.
 
