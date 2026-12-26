@@ -684,13 +684,17 @@ class Firewall(unittest.TestCase):
 
     def test_cellar_and_bad_tokens(self):
         out = self.dry_run('cellar', 'PROXY_SUBNET=172.30.12.0/24\n')
-        for port in [80, 443, 8080]:
+        for port in [80, 443]:
             self.assertIn(f'route allow proto tcp from 192.168.1.0/24 to any port {port}', out)
         # Komodo Core: the four other nodes' Periphery agents, not the whole LAN
         for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
             self.assertIn(f'route allow proto tcp from {ip} to any port 9120', out)
         self.assertNotIn('from 192.168.1.0/24 to any port 9120', out)
         self.assertNotIn('from 192.168.1.12 to any port 9120', out)
+        # Scrutiny has no login: only the four collectors, not the whole LAN
+        for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
+            self.assertIn(f'route allow proto tcp from {ip} to any port 8080', out)
+        self.assertNotIn('from 192.168.1.0/24 to any port 8080', out)
         # Home Assistant (host-networked) from the LAN and from this node's Traefik
         self.assertIn('allow proto tcp from 192.168.1.0/24 to any port 8123', out)
         self.assertIn('allow proto tcp from 172.30.12.0/24 to any port 8123', out)
