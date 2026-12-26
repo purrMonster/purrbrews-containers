@@ -4,7 +4,7 @@ Recipe manager, meal planner and shopping list.
 
 | | |
 |---|---|
-| Image | `ghcr.io/mealie-recipes/mealie:v3.26.0` |
+| Image | `ghcr.io/mealie-recipes/mealie:v3.33.0` |
 | URL | `https://mealie.${DOMAIN}` |
 | Data | `/srv/data/mealie` (SQLite, images, backups) |
 | Secrets | `MEALIE_OIDC_CLIENT_SECRET` |

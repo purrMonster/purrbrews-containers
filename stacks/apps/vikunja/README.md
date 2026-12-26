@@ -4,7 +4,7 @@ Shared to-do lists, projects and kanban boards.
 
 | | |
 |---|---|
-| Image | `vikunja/vikunja:2.6.0` |
+| Image | `vikunja/vikunja:2.9.1` |
 | URL | `https://vikunja.${DOMAIN}` |
 | Data | `/srv/data/vikunja/db` (SQLite), `/srv/data/vikunja/files` (attachments) |
 | Secrets | `VIKUNJA_SERVICE_SECRET`, `VIKUNJA_OIDC_CLIENT_SECRET` |

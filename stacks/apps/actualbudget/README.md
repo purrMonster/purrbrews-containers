@@ -4,7 +4,7 @@ Envelope budgeting, synced across devices.
 
 | | |
 |---|---|
-| Image | `actualbudget/actual-server:26.9.0` |
+| Image | `actualbudget/actual-server:26.12.0` |
 | URL | `https://actualbudget.${DOMAIN}` |
 | Data | `/srv/data/actualbudget` (server files and budget files) |
 | Secrets | `ACTUALBUDGET_OIDC_CLIENT_SECRET` |
