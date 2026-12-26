@@ -1,4 +1,12 @@
-# The other nodes' Periphery agents connect here directly (Docker networks
-# don't span hosts), so this has to be the whole LAN, not just Traefik. What
-# actually guards it is Komodo's own login and its JWT/webhook secrets.
-route tcp 9120 LAN  # komodo core from LAN
+# The other nodes' Periphery agents dial in here (Docker networks don't span
+# hosts), so those four addresses, and nothing else on the LAN. cellar's own
+# Periphery, Traefik and persianPerch reach Core over the proxy network, which
+# ufw-docker doesn't filter. People use https://komodo.${DOMAIN} (Traefik), or
+# an SSH tunnel to 127.0.0.1:9120 as the break-glass.
+#
+# firewall.sh never deletes a rule: the old LAN-wide one ("komodo core from
+# LAN") has to be removed by hand once these are in (nodes/cellar/README.md).
+route tcp 9120 $SIEVE_LAN_IP       # komodo periphery on sieve
+route tcp 9120 $PERCOLATOR_LAN_IP  # komodo periphery on percolator
+route tcp 9120 $MOCHAPOT_LAN_IP    # komodo periphery on mochaPot
+route tcp 9120 $GRINDER_LAN_IP     # komodo periphery on grinder
