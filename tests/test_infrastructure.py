@@ -1726,3 +1726,14 @@ class UpgradeGates(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LiteLLMConfig(unittest.TestCase):
+    TEMPLATE = next(ROOT.glob('stacks/*/litellm/config/config.yaml.template'))
+
+    def test_the_rendered_config_is_readable_by_the_image_s_user_and_holds_no_key(self):
+        text = self.TEMPLATE.read_text()
+        self.assertTrue(text.startswith('# render-mode: 0644\n'), 'LiteLLM runs as uid 65532 and must read it')
+        active = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#'))
+        self.assertNotIn('LLM_UPSTREAM_API_KEY}', active, 'the key stays in the environment, not in a 0644 file')
+        self.assertIn('os.environ/LLM_UPSTREAM_API_KEY', active)
