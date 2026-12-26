@@ -1390,6 +1390,17 @@ class FileAndDAVReplacement(unittest.TestCase):
             trusted = cfg['entryPoints']['websecure']['forwardedHeaders']['trustedIPs']
             self.assertEqual(trusted, ['${SIEVE_LAN_IP}/32'], name)
 
+    def test_both_traefiks_add_the_security_headers(self):
+        # percolator's traefik-ingress and the shared Traefik on the other
+        # nodes give every route the same HSTS / nosniff / referrer headers.
+        for name in ('traefik-ingress', 'traefik'):
+            cfg = yaml.safe_load((app(name) / 'config/traefik.yml.template').read_text())
+            self.assertIn('security-headers@file', cfg['entryPoints']['websecure']['http']['middlewares'], name)
+            dynamic = yaml.safe_load((app(name) / 'config/dynamic.yml.template').read_text())
+            headers = dynamic['http']['middlewares']['security-headers']['headers']
+            self.assertEqual(headers['stsSeconds'], 31536000, name)
+            self.assertTrue(headers['contentTypeNosniff'], name)
+
     def test_dav_reader_is_separate_and_household_scoped(self):
         import configparser
         cfg = configparser.ConfigParser(interpolation=None)
