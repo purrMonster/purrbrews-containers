@@ -684,13 +684,17 @@ class Firewall(unittest.TestCase):
 
     def test_cellar_and_bad_tokens(self):
         out = self.dry_run('cellar', 'PROXY_SUBNET=172.30.12.0/24\n')
-        for port in [80, 443, 8080]:
+        for port in [80, 443]:
             self.assertIn(f'route allow proto tcp from 192.168.1.0/24 to any port {port}', out)
         # Komodo Core: the four other nodes' Periphery agents, not the whole LAN
         for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
             self.assertIn(f'route allow proto tcp from {ip} to any port 9120', out)
         self.assertNotIn('from 192.168.1.0/24 to any port 9120', out)
         self.assertNotIn('from 192.168.1.12 to any port 9120', out)
+        # Scrutiny has no login: only the four collectors, not the whole LAN
+        for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
+            self.assertIn(f'route allow proto tcp from {ip} to any port 8080', out)
+        self.assertNotIn('from 192.168.1.0/24 to any port 8080', out)
         # Home Assistant (host-networked) from the LAN and from this node's Traefik
         self.assertIn('allow proto tcp from 192.168.1.0/24 to any port 8123', out)
         self.assertIn('allow proto tcp from 172.30.12.0/24 to any port 8123', out)
@@ -764,7 +768,8 @@ class Secrets(unittest.TestCase):
         self.assertRegex(authelia, r"(?m)^AUTHELIA_OIDC_JWK_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----\\n")
         lldap = (app('lldap', root) / 'secrets.env.local').read_text()
         password = re.search(r'^LLDAP_ADMIN_PASSWORD=(.*)$', lldap, re.M).group(1)
-        self.assertIn(f'AUTHELIA_LDAP_PASSWORD={password}', authelia)
+        # Authelia binds as korat, never with the LLDAP admin's password.
+        self.assertNotIn(f'AUTHELIA_LDAP_PASSWORD={password}', authelia)
         traefik = (app('traefik-ingress', root) / 'secrets.env.local').read_text()
         self.assertIn('CF_DNS_API_TOKEN=REPLACE_ME', traefik)
         self.assertEqual((app('vaultwarden', root) / 'secrets.env.local').stat().st_mode & 0o777, 0o600)
@@ -1436,6 +1441,26 @@ class FileAndDAVReplacement(unittest.TestCase):
             cfg = yaml.safe_load((app(name) / 'config/traefik.yml.template').read_text())
             trusted = cfg['entryPoints']['websecure']['forwardedHeaders']['trustedIPs']
             self.assertEqual(trusted, ['${SIEVE_LAN_IP}/32'], name)
+
+    def test_both_traefiks_add_the_security_headers(self):
+        # percolator's traefik-ingress and the shared Traefik on the other
+        # nodes give every route the same HSTS / nosniff / referrer headers.
+        for name in ('traefik-ingress', 'traefik'):
+            cfg = yaml.safe_load((app(name) / 'config/traefik.yml.template').read_text())
+            self.assertIn('security-headers@file', cfg['entryPoints']['websecure']['http']['middlewares'], name)
+            dynamic = yaml.safe_load((app(name) / 'config/dynamic.yml.template').read_text())
+            headers = dynamic['http']['middlewares']['security-headers']['headers']
+            self.assertEqual(headers['stsSeconds'], 31536000, name)
+            self.assertTrue(headers['contentTypeNosniff'], name)
+
+    def test_authelia_binds_as_korat_not_the_directory_admin(self):
+        cfg = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        ldap = cfg['authentication_backend']['ldap']
+        self.assertTrue(ldap['user'].startswith('uid=korat,'), ldap['user'])
+        spec = (app('authelia') / 'secrets.conf').read_text()
+        self.assertNotIn('LLDAP_ADMIN_PASSWORD', spec)
+        self.assertTrue((app('lldap') / 'avatars/korat.svg').exists())
+        self.assertTrue((app('lldap') / 'avatars/korat.jpg').exists())
 
     def test_dav_reader_is_separate_and_household_scoped(self):
         import configparser

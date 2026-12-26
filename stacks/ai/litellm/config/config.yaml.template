@@ -26,6 +26,12 @@ model_list:
       api_base: ${LLM_UPSTREAM_API_BASE}
       api_key: os.environ/LLM_UPSTREAM_API_KEY
 
+general_settings:
+  # LiteLLM no longer starts without a master key unless told to. Without one is
+  # how it runs here, on purpose: docker-compose.yml says who can reach it, and
+  # a key would clash with the Basic login Authelia reads on llm.${DOMAIN}.
+  dangerously_permit_weak_or_unset_master_key: true
+
 litellm_settings:
   # Apps written against a local model send options a cloud provider may not
   # know; drop those instead of failing the request.
