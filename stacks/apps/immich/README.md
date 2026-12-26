@@ -4,7 +4,7 @@ Photo and video library with phone backup, sharing, face recognition and search.
 
 | | |
 |---|---|
-| Images | `ghcr.io/immich-app/immich-server:v3.2.1`, `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0`, `valkey/valkey:9.1.2-alpine` |
+| Images | `ghcr.io/immich-app/immich-server:v3.2.1`, `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0`, `valkey/valkey:9.2.2-alpine` |
 | URL | `https://immich.${DOMAIN}` |
 | Data | `/srv/data/immich/library` (originals, thumbnails, encoded video), `/srv/data/immich/postgres` |
 | Secrets | `IMMICH_DB_PASSWORD`, `IMMICH_OIDC_CLIENT_SECRET` |
