@@ -136,10 +136,11 @@ Each confidential app's `secrets.conf` generates its plaintext secret, and
 same `./setup-secrets.sh` run, so the two can't drift apart. Adding a client is a
 line in each of those two files plus its block in the template.
 
-OpenCloud uses the `opencloud` authorization policy: bot accounts may use it
-with one factor, humans follow `AUTH_POLICY`, and other users are denied. The
-`household` policy denies `opencloud_bot_accounts` first, even with overlapping
-household membership. All four public clients use PKCE S256 and refresh tokens;
+OpenCloud uses the `opencloud` authorization policy: its bot accounts may use it
+with one factor, humans follow `AUTH_POLICY`, and other users are denied. Every
+policy denies every bot group (`service_accounts` and each bot's job group) before
+any person is allowed, even with overlapping household membership; see LLDAP's
+README, "Bots and service accounts". All four public clients use PKCE S256 and refresh tokens;
 no client secret or hash is needed. Radicale uses LLDAP Basic authentication
 directly and has no ForwardAuth or OIDC client.
 

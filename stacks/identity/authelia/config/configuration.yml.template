@@ -1,8 +1,10 @@
 # Rendered by the node's ./render-configs.sh — edit the .template.
 #
 # Policy: ${AUTH_POLICY} for human access and OIDC (.env.local AUTH_POLICY).
-# The LLM, OpenCloud and persianPerch (Gatus's API) service accounts use explicit one_factor rules.
-# OpenCloud bot accounts are denied access to other ForwardAuth/OIDC apps.
+# Bots (LLDAP README, "Bots and service accounts"): each sits in service_accounts
+# plus the one group of its job. That group opens its one host with one_factor;
+# every bot group is then denied everywhere else, in ForwardAuth and in OIDC,
+# even if a bot is also in a human group by mistake.
 # Move human access to two-factor after everyone has enrolled: README.md, "Two-factor".
 #
 # OpenCloud uses four public PKCE clients and needs no client secret.
@@ -75,15 +77,40 @@ identity_validation:
 access_control:
   default_policy: deny
   rules:
-    # OpenCloud bots: allow this host, then deny all other protected hosts.
-    # Keep these before the LLM/admin/household rules, even for overlapping groups.
+    # --- Bots first. Each bot group opens exactly one host. ---
+    # OpenCloud's bots (pixiebob, the GPX bot): OpenCloud only.
     - domain: 'opencloud.${DOMAIN}'
       subject: ['group:opencloud_bot_accounts']
       policy: one_factor
+    # LLM callers on other machines (pourOver's account): LiteLLM's route only.
+    - domain: 'llm.${DOMAIN}'
+      subject: ['group:llm_api_group']
+      policy: one_factor
+    # Gatus's API, for persianPerch (sphynx) and purrCafe's fleet panel: sieve's
+    # gatus-api route only.
+    - domain: 'gatus-api.${DOMAIN}'
+      subject: ['group:perch_api_group']
+      policy: one_factor
+    # purrCafe's wall screen: this one host; purrCafe itself confines the
+    # account to /wall. one_factor: a wall screen can't answer a second factor.
+    - domain: 'cafe.${DOMAIN}'
+      subject: ['group:${CAFE_WALL_GROUP}']
+      policy: one_factor
+    # Every bot group, everywhere else: denied. Rules are checked in order and
+    # the first whose subject matches wins, so this sits below the four allows
+    # and above every human rule. service_accounts holds every bot, including
+    # those that need no Authelia page at all (scottishfold reads LLDAP
+    # directly), so a bot left in a human group by mistake still gets nothing.
     - domain_regex: '^.*$'
-      subject: ['group:opencloud_bot_accounts']
+      subject: &bot_groups
+        - 'group:service_accounts'
+        - 'group:opencloud_bot_accounts'
+        - 'group:llm_api_group'
+        - 'group:perch_api_group'
+        - 'group:${CAFE_WALL_GROUP}'
       policy: deny
 
+    # --- People. ---
     # Enrolment, with no second factor asked for anywhere yet. Authelia hides
     # One-Time Password and passkeys from everyone until some rule asks for
     # two_factor, so this rule asks for it on a host nothing serves (no DNS
@@ -94,20 +121,6 @@ access_control:
     - domain: 'enrol-2fa.${DOMAIN}'
       subject: ['group:${LLDAP_ADMIN_GROUP}', 'group:${LLDAP_HOUSEHOLD_GROUP}']
       policy: two_factor
-
-    # Dedicated LLDAP service accounts: password authentication for the LLM
-    # route only (LiteLLM on grinder).
-    - domain: 'llm.${DOMAIN}'
-      subject:
-        - 'group:llm_api_group'
-      policy: one_factor
-
-    # persianPerch's service account: password authentication for Gatus's API only (sieve's
-    # gatus-api route, the same shape as the LLM route above).
-    - domain: 'gatus-api.${DOMAIN}'
-      subject:
-        - 'group:perch_api_group'
-      policy: one_factor
 
     # Rules are checked in order, and a rule whose subject doesn't match is
     # skipped, not final. So admin-only hosts need two rules: allow admins,
@@ -134,12 +147,6 @@ access_control:
     - domain: *admin_hosts
       policy: deny
 
-    # purrCafe's kiosk account: its /wall view, on this one host. The catch-all
-    # below names only admins and household, so default_policy denies it
-    # everywhere else. one_factor: a wall screen can't answer a second factor.
-    - domain: 'cafe.${DOMAIN}'
-      subject: ['group:${CAFE_WALL_GROUP}']
-      policy: one_factor
     - domain: '*.${DOMAIN}'
       subject: ['group:${LLDAP_ADMIN_GROUP}', 'group:${LLDAP_HOUSEHOLD_GROUP}']
       policy: ${AUTH_POLICY}
@@ -187,11 +194,15 @@ identity_providers:
       - key: "${AUTHELIA_OIDC_JWK_PRIVATE_KEY}"
     # OpenCloud alone accepts bot accounts; other clients deny this group.
     authorization_policies:
+      # OpenCloud's bots may use OpenCloud's clients; every other bot is denied
+      # (the anchor is the ForwardAuth list above), then people.
       opencloud:
         default_policy: deny
         rules:
           - policy: one_factor
             subject: ['group:opencloud_bot_accounts']
+          - policy: deny
+            subject: *bot_groups
           - policy: ${AUTH_POLICY}
             subject:
               - 'group:${LLDAP_ADMIN_GROUP}'
@@ -200,15 +211,17 @@ identity_providers:
         default_policy: deny
         rules:
           - policy: deny
-            subject: ['group:opencloud_bot_accounts']
+            subject: *bot_groups
           - policy: ${AUTH_POLICY}
             subject:
               - 'group:${LLDAP_ADMIN_GROUP}'
               - 'group:${LLDAP_HOUSEHOLD_GROUP}'
-      # Komodo (cellar) is root on every node: admins only.
+      # Komodo (cellar) is root on every node: admins only, never a bot.
       admins:
         default_policy: deny
         rules:
+          - policy: deny
+            subject: *bot_groups
           - policy: ${AUTH_POLICY}
             subject: ['group:${LLDAP_ADMIN_GROUP}']
     # meowGram's backend checks the access token itself (a JWT, see its
