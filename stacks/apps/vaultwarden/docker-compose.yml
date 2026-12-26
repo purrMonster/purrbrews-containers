@@ -15,22 +15,16 @@ services:
       INVITATIONS_ALLOWED: "true"
       SHOW_PASSWORD_HINT: "false"
       IP_HEADER: X-Forwarded-For
-      # Sign in with Authelia, and only with Authelia (SSO_ONLY). The master
-      # password prompt still comes after: it's the key that decrypts the
-      # vault on the client, the server never sees it, so no SSO can replace
-      # it (Vaultwarden has no Key Connector; discussion #6678).
-      SSO_ENABLED: "true"
-      SSO_ONLY: "true"
-      SSO_SIGNUPS_MATCH_EMAIL: "true"
-      SSO_AUTHORITY: https://authelia.${DOMAIN}
-      SSO_CLIENT_ID: vaultwarden
-      SSO_CLIENT_SECRET: ${VAULTWARDEN_OIDC_CLIENT_SECRET}
-      SSO_SCOPES: "email profile offline_access"
-      SSO_PKCE: "true"
+      # Its own login (email + master password), not Authelia's OIDC: the
+      # vault holds the Authelia password, so signing in to the vault through
+      # Authelia was circular. SSO also tied every client's session to
+      # Authelia's refresh token (90 minutes by default), so phones and the
+      # browser extension were logged out after any longer idle, whatever
+      # their vault timeout said (runbook 2026-12-26).
       # Mail (invites, new-device warnings, emergency access) through the
       # fleet's relay, STARTTLS verified: SSL_CERT_FILE is the host's public
-      # roots plus the relay's CA (mail-relay/prepare.sh), so OIDC and
-      # everything else Vaultwarden calls still verify against public roots.
+      # roots plus the relay's CA (mail-relay/prepare.sh), so everything
+      # else Vaultwarden calls still verify against public roots.
       SMTP_HOST: mail-relay
       SMTP_PORT: "587"
       SMTP_SECURITY: starttls
@@ -47,14 +41,17 @@ services:
       - traefik.http.routers.vaultwarden.rule=Host(`vault.${DOMAIN}`)
       - traefik.http.routers.vaultwarden.entrypoints=websecure
       - traefik.http.services.vaultwarden.loadbalancer.server.port=80
-      # The admin page through Authelia as well, admins only (the vault.
-      # resources rules in authelia's config). vault.${DOMAIN} is published
-      # through the tunnel, so its own token was all that stood between /admin
-      # and the internet. The longer rule wins over the router above.
-      - traefik.http.routers.vaultwarden-admin.rule=Host(`vault.${DOMAIN}`) && PathPrefix(`/admin`)
-      - traefik.http.routers.vaultwarden-admin.entrypoints=websecure
-      - traefik.http.routers.vaultwarden-admin.middlewares=authelia@file
-      - traefik.http.routers.vaultwarden-admin.service=vaultwarden
+      # /admin: its own password (VAULTWARDEN_ADMIN_PASSWORD, 192 random bits,
+      # rate-limited by Vaultwarden) and the LAN or tailnet only. Requests
+      # through the Cloudflare tunnel carry Cf-Connecting-Ip (Cloudflare sets
+      # it, so it can't be stripped from outside); this longer rule wins over
+      # the router above and answers them 403. A LAN client could only block
+      # itself by sending the header.
+      - traefik.http.routers.vaultwarden-admin-tunnel.rule=Host(`vault.${DOMAIN}`) && PathPrefix(`/admin`) && HeaderRegexp(`Cf-Connecting-Ip`, `.+`)
+      - traefik.http.routers.vaultwarden-admin-tunnel.entrypoints=websecure
+      - traefik.http.routers.vaultwarden-admin-tunnel.middlewares=vaultwarden-deny
+      - traefik.http.routers.vaultwarden-admin-tunnel.service=vaultwarden
+      - traefik.http.middlewares.vaultwarden-deny.ipallowlist.sourcerange=127.0.0.1/32
 
 networks:
   proxy:

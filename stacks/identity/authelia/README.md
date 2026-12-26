@@ -35,7 +35,6 @@ Traefik dashboard here, and the admin UIs on other nodes. Accounts come from LLD
 | `opencloud-android` | OpenCloud Android | `none` (public) | S256 |
 | `immich` | Immich | `client_secret_basic` | yes |
 | `paperless` | Paperless-ngx | `client_secret_basic` | yes |
-| `vaultwarden` | Vaultwarden | `client_secret_basic` | yes |
 | `mealie` | Mealie | `client_secret_basic` | yes |
 | `openwebui` | Open WebUI (grinder) | `none` (public) | S256 |
 | `vikunja` | Vikunja | `client_secret_basic` | no (unsupported) |

@@ -110,15 +110,6 @@ access_control:
     - domain: *admin_hosts
       policy: deny
 
-    # Vaultwarden's admin page: same two-rule shape, for one path. Only its
-    # /admin router uses ForwardAuth; the vault itself signs in with OIDC.
-    - domain: 'vault.${DOMAIN}'
-      resources: ['^/admin([/?#].*)?$']
-      subject: ['group:${LLDAP_ADMIN_GROUP}']
-      policy: ${AUTH_POLICY}
-    - domain: 'vault.${DOMAIN}'
-      resources: ['^/admin([/?#].*)?$']
-      policy: deny
     # purrCafe's kiosk account: its /wall view, on this one host. The catch-all
     # below names only admins and household, so default_policy denies it
     # everywhere else. one_factor: a wall screen can't answer a second factor.
@@ -296,22 +287,6 @@ identity_providers:
         scopes: ['openid', 'profile', 'email', 'groups']
         response_types: ['code']
         grant_types: ['authorization_code']
-        access_token_signed_response_alg: 'none'
-        userinfo_signed_response_alg: 'none'
-        token_endpoint_auth_method: 'client_secret_basic'
-
-      - client_id: 'vaultwarden'
-        client_name: 'Vaultwarden'
-        client_secret: '${VAULTWARDEN_OIDC_CLIENT_SECRET_HASH}'
-        public: false
-        authorization_policy: 'household'
-        require_pkce: true
-        pkce_challenge_method: 'S256'
-        redirect_uris:
-          - 'https://vault.${DOMAIN}/identity/connect/oidc-signin'
-        scopes: ['openid', 'offline_access', 'profile', 'email']
-        response_types: ['code']
-        grant_types: ['authorization_code', 'refresh_token']
         access_token_signed_response_alg: 'none'
         userinfo_signed_response_alg: 'none'
         token_endpoint_auth_method: 'client_secret_basic'
