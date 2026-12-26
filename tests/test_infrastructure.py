@@ -684,8 +684,17 @@ class Firewall(unittest.TestCase):
 
     def test_cellar_and_bad_tokens(self):
         out = self.dry_run('cellar', 'PROXY_SUBNET=172.30.12.0/24\n')
-        for port in [80, 443, 9120, 8080]:
+        for port in [80, 443]:
             self.assertIn(f'route allow proto tcp from 192.168.1.0/24 to any port {port}', out)
+        # Komodo Core: the four other nodes' Periphery agents, not the whole LAN
+        for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
+            self.assertIn(f'route allow proto tcp from {ip} to any port 9120', out)
+        self.assertNotIn('from 192.168.1.0/24 to any port 9120', out)
+        self.assertNotIn('from 192.168.1.12 to any port 9120', out)
+        # Scrutiny has no login: only the four collectors, not the whole LAN
+        for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
+            self.assertIn(f'route allow proto tcp from {ip} to any port 8080', out)
+        self.assertNotIn('from 192.168.1.0/24 to any port 8080', out)
         # Home Assistant (host-networked) from the LAN and from this node's Traefik
         self.assertIn('allow proto tcp from 192.168.1.0/24 to any port 8123', out)
         self.assertIn('allow proto tcp from 172.30.12.0/24 to any port 8123', out)
@@ -759,7 +768,8 @@ class Secrets(unittest.TestCase):
         self.assertRegex(authelia, r"(?m)^AUTHELIA_OIDC_JWK_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----\\n")
         lldap = (app('lldap', root) / 'secrets.env.local').read_text()
         password = re.search(r'^LLDAP_ADMIN_PASSWORD=(.*)$', lldap, re.M).group(1)
-        self.assertIn(f'AUTHELIA_LDAP_PASSWORD={password}', authelia)
+        # Authelia binds as korat, never with the LLDAP admin's password.
+        self.assertNotIn(f'AUTHELIA_LDAP_PASSWORD={password}', authelia)
         traefik = (app('traefik-ingress', root) / 'secrets.env.local').read_text()
         self.assertIn('CF_DNS_API_TOKEN=REPLACE_ME', traefik)
         self.assertEqual((app('vaultwarden', root) / 'secrets.env.local').stat().st_mode & 0o777, 0o600)
@@ -1323,13 +1333,83 @@ class FileAndDAVReplacement(unittest.TestCase):
             self.assertEqual(set(client['grant_types']), {'authorization_code', 'refresh_token'})
         policies = oidc['authorization_policies']
         deny = policies['household']['rules'][0]
-        self.assertEqual(deny, {'policy': 'deny', 'subject': ['group:opencloud_bot_accounts']})
+        self.assertEqual(deny['policy'], 'deny')
+        self.assertIn('group:opencloud_bot_accounts', deny['subject'])
         self.assertEqual(policies['opencloud']['default_policy'], 'deny')
-        self.assertEqual(policies['opencloud']['rules'][1]['policy'], '${AUTH_POLICY}')
+        self.assertEqual(policies['opencloud']['rules'][0],
+                         {'policy': 'one_factor', 'subject': ['group:opencloud_bot_accounts']})
+        self.assertEqual(policies['opencloud']['rules'][-1]['policy'], '${AUTH_POLICY}')
         mapping = yaml.safe_load((app('opencloud') / 'config/proxy.yaml.template').read_text())
         self.assertEqual(mapping['role_assignment']['oidc_role_mapper']['role_mapping'], [
             {'role_name': 'admin', 'claim_value': '${LLDAP_ADMIN_GROUP}'},
-            {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'}])
+            {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'},
+            {'role_name': 'user', 'claim_value': 'opencloud_bot_accounts'}])
+
+    # Each bot group and the one host it may open (LLDAP README, "Bots and service accounts").
+    BOT_HOSTS = {
+        'group:opencloud_bot_accounts': 'opencloud.${DOMAIN}',
+        'group:llm_api_group': 'llm.${DOMAIN}',
+        'group:perch_api_group': 'gatus-api.${DOMAIN}',
+        'group:${CAFE_WALL_GROUP}': 'cafe.${DOMAIN}',
+        'group:service_accounts': None,
+    }
+
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_every_bot_group_opens_its_one_host_and_nothing_else(self):
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        deny_all = [i for i, r in enumerate(rules)
+                    if r.get('domain_regex') == '^.*$' and r['policy'] == 'deny'
+                    and set(r['subject']) == set(self.BOT_HOSTS)]
+        self.assertEqual(len(deny_all), 1, 'one deny-everywhere rule names every bot group')
+        deny_all = deny_all[0]
+        for i, rule in enumerate(rules):
+            subjects = set(rule.get('subject') or [])
+            bots = subjects & set(self.BOT_HOSTS)
+            if i < deny_all:
+                # Above the deny: only a bot's own allow, for its own host, one group per rule.
+                self.assertEqual(len(subjects), 1, rule)
+                group = subjects.pop()
+                self.assertIn(group, self.BOT_HOSTS, rule)
+                self.assertEqual(rule.get('domain'), self.BOT_HOSTS[group], rule)
+                self.assertEqual(rule['policy'], 'one_factor', rule)
+            elif i > deny_all:
+                # Below it no rule names a bot group, and every human rule comes after it.
+                self.assertFalse(bots, rule)
+        # OIDC: every policy denies every bot group before any person may pass,
+        # except OpenCloud's own bot group on OpenCloud's clients.
+        for name, policy in config['identity_providers']['oidc']['authorization_policies'].items():
+            self.assertEqual(policy['default_policy'], 'deny', name)
+            denied = set()
+            for rule in policy['rules']:
+                if rule['policy'] == 'deny':
+                    denied |= set(rule['subject'])
+                    continue
+                for group in rule['subject']:
+                    if group in self.BOT_HOSTS:
+                        self.assertEqual((name, group), ('opencloud', 'group:opencloud_bot_accounts'))
+                    else:
+                        self.assertTrue(set(self.BOT_HOSTS) <= denied | {'group:opencloud_bot_accounts'},
+                                        f'{name}: people are allowed before every bot group is denied')
+
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_enrolment_rule_asks_for_two_factor_on_a_host_nothing_serves(self):
+        # Authelia hides enrolment until some rule asks for two_factor (authelia README,
+        # "Two-factor"). This rule does, for people only, on a host that must stay unrouted.
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        enrol = [i for i, r in enumerate(rules) if r.get('domain') == 'enrol-2fa.${DOMAIN}']
+        everything = next(i for i, r in enumerate(rules) if r.get('domain') == '*.${DOMAIN}')
+        self.assertEqual(len(enrol), 1)
+        self.assertLess(enrol[0], everything, 'the first matching rule wins')
+        self.assertEqual(rules[enrol[0]]['policy'], 'two_factor')
+        self.assertEqual(rules[enrol[0]]['subject'], rules[everything]['subject'])
+        self.assertNotIn('enrol-2fa', Tunnel.routed_hosts(None))
+        self.assertNotIn('enrol-2fa', (app('cloudflared') / 'config' / 'config.yml.template').read_text())
+        # Password-only on purpose: service accounts and the wall screen can't answer a
+        # second factor. A new one_factor rule should be a decision, not a slip.
+        password_only = {r.get('domain') for r in rules if r['policy'] == 'one_factor'}
+        self.assertEqual(password_only, {'opencloud.${DOMAIN}', 'llm.${DOMAIN}', 'gatus-api.${DOMAIN}', 'cafe.${DOMAIN}'})
 
     def test_raw_http_health_checks_speak_http_1_1(self):
         # Chrome's DevTools server rejects HTTP/1.0, so a raw 1.0 probe marks a
@@ -1361,6 +1441,26 @@ class FileAndDAVReplacement(unittest.TestCase):
             cfg = yaml.safe_load((app(name) / 'config/traefik.yml.template').read_text())
             trusted = cfg['entryPoints']['websecure']['forwardedHeaders']['trustedIPs']
             self.assertEqual(trusted, ['${SIEVE_LAN_IP}/32'], name)
+
+    def test_both_traefiks_add_the_security_headers(self):
+        # percolator's traefik-ingress and the shared Traefik on the other
+        # nodes give every route the same HSTS / nosniff / referrer headers.
+        for name in ('traefik-ingress', 'traefik'):
+            cfg = yaml.safe_load((app(name) / 'config/traefik.yml.template').read_text())
+            self.assertIn('security-headers@file', cfg['entryPoints']['websecure']['http']['middlewares'], name)
+            dynamic = yaml.safe_load((app(name) / 'config/dynamic.yml.template').read_text())
+            headers = dynamic['http']['middlewares']['security-headers']['headers']
+            self.assertEqual(headers['stsSeconds'], 31536000, name)
+            self.assertTrue(headers['contentTypeNosniff'], name)
+
+    def test_authelia_binds_as_korat_not_the_directory_admin(self):
+        cfg = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        ldap = cfg['authentication_backend']['ldap']
+        self.assertTrue(ldap['user'].startswith('uid=korat,'), ldap['user'])
+        spec = (app('authelia') / 'secrets.conf').read_text()
+        self.assertNotIn('LLDAP_ADMIN_PASSWORD', spec)
+        self.assertTrue((app('lldap') / 'avatars/korat.svg').exists())
+        self.assertTrue((app('lldap') / 'avatars/korat.jpg').exists())
 
     def test_dav_reader_is_separate_and_household_scoped(self):
         import configparser

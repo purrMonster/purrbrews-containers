@@ -98,7 +98,7 @@ LLDAP_JWT_SECRET                  hex 64                  # random hex, 64 chars
 HA_DB_USERNAME                    value homeassistant     # a fixed default
 CF_DNS_API_TOKEN                  prompt Cloudflare API token (…)
 PERIPHERY_ONBOARDING_KEY          prompt optional …       # blank is a valid answer
-AUTHELIA_LDAP_PASSWORD            copy lldap LLDAP_ADMIN_PASSWORD
+CROWDSEC_BOUNCER_KEY              copy crowdsec CROWDSEC_BOUNCER_KEY
 GATUS_NTFY_TOKEN                  mirror ntfy GATUS_NTFY_TOKEN   # re-copied every run
 VAULTWARDEN_ADMIN_TOKEN           hash argon2 VAULTWARDEN_ADMIN_PASSWORD
 IMMICH_OIDC_CLIENT_SECRET_HASH    hash pbkdf2 immich:IMMICH_OIDC_CLIENT_SECRET
