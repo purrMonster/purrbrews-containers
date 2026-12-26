@@ -44,6 +44,11 @@ class NodeUpdate(unittest.TestCase):
         (self.work / 'running').mkdir()   # running/<app>: the images its containers run
         stub(self.bin / 'sudo', 'exec "$@"\n')
         stub(self.bin / 'docker', '''
+            if [ "$1" = pull ]; then
+              echo "docker pull $3" >> "$WORK/calls"
+              [ -f "$WORK/pull-fails" ] && exit 1
+              exit 0
+            fi
             if [ "$1" = ps ]; then
               app="$(printf '%s' "$3" | sed 's#.*/##')"
               cat "$WORK/running/$app" 2>/dev/null
@@ -200,11 +205,25 @@ class NodeUpdate(unittest.TestCase):
         self.assertIn('@@result done', out)
         self.assertTrue((self.work / 'state/last/from').exists(), 'a finished update is kept for back')
 
+    def test_images_are_pulled_by_their_pin_before_a_value_the_node_makes_exists(self):
+        # sieve's Gatus token: compose can't read the file until setup makes the value, which comes later
+        self.write('stacks/g/komodo/docker-compose.yml',
+                   'services:\n  x:\n    image: komodo:2\n    environment:\n      T: ${GATUS_TOKEN:?run ./setup-secrets.sh}\n')
+        self.write('stacks/g/komodo/secrets.conf', 'KOMODO_JWT  hex 64\nGATUS_TOKEN  hex 64\n')
+        to = self.commit('komodo makes a token')
+        self.git('checkout', '-q', '--detach', self.base)
+        out = self.node('apply', to, check=0).stdout
+        calls = self.calls_list()
+        self.assertIn('docker pull komodo:2', calls)
+        self.assertFalse([c for c in calls if c.startswith('compose.sh') and ' pull' in c], 'compose is not asked to pull')
+        self.assertLess(calls.index('docker pull komodo:2'), calls.index('setup-secrets.sh'))
+        self.assertIn('@@result done', out)
+
     def test_a_failed_pull_puts_the_checkout_back_and_restarts_nothing(self):
         self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
         to = self.commit('komodo')
         self.git('checkout', '-q', '--detach', self.base)
-        stub(self.root / 'nodes/cellar/compose.sh', 'echo "compose.sh $*" >> "$WORK/calls"; [ "$2" = pull ] && exit 1; exit 0\n')
+        (self.work / 'pull-fails').write_text('')
         self.git('update-index', '--assume-unchanged', 'nodes/cellar/compose.sh')
         self.node('apply', to, check=1)
         self.assertFalse([c for c in self.calls_list() if ' up ' in c])
@@ -292,7 +311,8 @@ class NodeUpdate(unittest.TestCase):
         self.assertIn("korat can't log in", out.stderr + out.stdout)
         ups = [c.split()[1] for c in self.calls_list() if ' up ' in c]
         self.assertEqual(ups, ['komodo'])
-        self.assertNotIn('compose.sh traefik pull -q', self.calls_list(), 'a held app pulls nothing')
+        self.assertNotIn('docker pull traefik:v3.7.22', self.calls_list(), 'a held app pulls nothing')
+        self.assertIn('docker pull komodo:2', self.calls_list())
         self.assertEqual((self.root / 'stacks/g/traefik/config.yml').read_text(), 'a: 1\n')
 
     def test_a_closed_upgrade_gate_holds_the_app_and_is_asked_without_recording(self):

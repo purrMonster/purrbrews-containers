@@ -600,15 +600,25 @@ do_apply() {
     [[ ${#held[@]} -eq 0 ]] || note "held: ${held[*]}"
   fi
 
+  # By the pins in git, not through compose: compose would first need every setting in the compose file,
+  # and a value this node makes for itself (sieve's Gatus token) only exists after the settings step.
   log "Pulling images, before anything restarts"
+  local img pinned
   for line in "${PLAN[@]}"; do
     app="${line%%|*}"
     [[ " ${held[*]} " != *" $app "* ]] || continue
-    if ! ./compose.sh "$app" pull -q; then
-      git_r checkout -q --detach "$FROM_HEAD"
-      stop "couldn't download $app's images, so nothing restarted and the checkout is back." \
-           "for 'unauthorized': sudo docker login ghcr.io -u purrMonster (a read:packages token)"
+    pinned="$(pinned_images "$to" "$(app_path "$to" "$app")")"
+    if [[ -z "$pinned" ]]; then
+      note "$app: no pinned image to pull"
+      continue
     fi
+    while IFS= read -r img; do
+      if ! sudo docker pull -q "$img" > /dev/null; then
+        git_r checkout -q --detach "$FROM_HEAD"
+        stop "couldn't download $app's image ${img%@*}, so nothing restarted and the checkout is back." \
+             "for 'unauthorized': sudo docker login ghcr.io -u purrMonster (a read:packages token)"
+      fi
+    done <<< "$pinned"
   done
 
   local d keep=()
