@@ -50,7 +50,15 @@ class NodeUpdate(unittest.TestCase):
             fi
             ''')
         stub(self.bin / 'date', '''
-            case "$*" in *%-H*) echo 12 ;; *) /bin/date "$@" ;; esac
+            case "$*" in *%-H*) echo "${FAKE_HOUR:-12}" ;; *) /bin/date "$@" ;; esac
+            ''')
+        stub(self.bin / 'systemctl', '''
+            case "$*" in
+              *list-units*service*) [ -f "$WORK/backup-running" ] && echo "purrbrews-backup@nightly.service loaded active running" ;;
+              *list-units*timer*) echo "purrbrews-backup@nightly.timer loaded active waiting" ;;
+              *) echo "systemctl $*" >> "$WORK/calls" ;;
+            esac
+            exit 0
             ''')
         stub(self.bin / 'ufw', 'cat "$WORK/ufw-status" 2>/dev/null; [ "$1" = --force ] && echo "ufw $*" >> "$WORK/calls"; exit 0\n')
         self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', SCRIPT=str(NODE_SCRIPT),
@@ -88,7 +96,8 @@ class NodeUpdate(unittest.TestCase):
         for name in ['compose.sh', 'render-configs.sh', 'firewall.sh', 'backup.sh']:
             self.write(f'nodes/cellar/{name}', '#!/bin/sh\n' + log, 0o755)
         self.write('nodes/cellar/setup-secrets.sh', '#!/bin/sh\n' + log + '[ -t 0 ] && echo TTY >> "$WORK/calls"\n', 0o755)
-        self.write('stacks/_lib/common.sh', 'load_node() { :; }\nenv_value() { printf %s "$WORK/dumps"; }\n')
+        self.write('stacks/_lib/common.sh', (ROOT / 'stacks/_lib/common.sh').read_text()
+                   + '\nload_node() { :; }\nenv_value() { printf %s "$WORK/dumps"; }\n')
         for app, image in [('traefik', 'traefik:v3.7.22'), ('komodo', 'komodo:1'), ('homeassistant', 'ha:2026.12.2'),
                            ('idle', 'idle:1')]:
             self.write(f'stacks/g/{app}/docker-compose.yml', f'services:\n  x:\n    image: {image}\n')
@@ -342,6 +351,57 @@ class NodeUpdate(unittest.TestCase):
         self.assertTrue(deletes)
         self.assertLess(calls.index('firewall.sh'), calls.index(deletes[0]))
 
+    # ── values carried between nodes, steps done by script ──────────────────
+    def test_relay_lists_gets_and_sets_a_value_and_restarts_the_app(self):
+        self.write('stacks/g/komodo/secrets.conf', 'KOMODO_JWT  hex 64\nKOMODO_OIDC  from percolator authelia KOMODO_OIDC_CLIENT_SECRET\n')
+        self.commit('from')
+        listed = self.node('relay-list', check=0).stdout
+        self.assertIn('@@relay komodo KOMODO_OIDC percolator authelia KOMODO_OIDC_CLIENT_SECRET', listed)
+        got = self.node('relay-get', 'komodo', 'KOMODO_JWT', check=0).stdout
+        import base64
+        self.assertIn('@@value ' + base64.b64encode(b'abc').decode(), got)
+        self.assertIn('@@value -', self.node('relay-get', 'komodo', 'KOMODO_OIDC', check=0).stdout)
+        secret = 'cafe' * 16
+        env = dict(self.env, PURRBREWS_RELAY_VALUE=base64.b64encode(secret.encode()).decode())
+        done = subprocess.run([BASH, '-c', HARNESS, 'harness', 'relay-set', 'komodo', 'KOMODO_OIDC'], env=env,
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn(secret, done.stdout + done.stderr, 'the value is never printed')
+        self.assertIn(f'KOMODO_OIDC={secret}', (self.root / 'stacks/g/komodo/secrets.env.local').read_text())
+        self.assertTrue((self.root / 'stacks/g/komodo/secrets.env.local.before-relay').exists())
+        self.assertIn('compose.sh komodo up -d --force-recreate --wait --wait-timeout 300', self.calls_list())
+
+    def test_a_prepare_step_says_what_it_would_do_in_the_dry_run_and_does_it_on_apply(self):
+        self.write('stacks/g/traefik/update-prepare.sh',
+                   '[ "$2" = --dry-run ] && { echo "  traefik (prepare): would create korat"; exit 10; }\n'
+                   'echo "prepare traefik" >> "$WORK/calls"; touch "$WORK/korat"; echo "  traefik (prepare): korat created"\n', 0o755)
+        self.write('stacks/g/traefik/update-check.sh', '[ -f "$WORK/korat" ] || { echo "  no korat"; exit 3; }\n', 0o755)
+        self.write('stacks/g/traefik/docker-compose.yml', 'services:\n  x:\n    image: traefik:v3.7.23\n')
+        to = self.commit('prepare')
+        self.git('checkout', '-q', '--detach', self.base)
+        plan = self.node('plan', to, check=0).stdout
+        self.assertIn('would create korat', plan)
+        self.assertNotIn('@@hold', plan, 'what the script will do itself is no hold')
+        self.assertFalse((self.work / 'korat').exists(), 'the dry run changes nothing')
+        out = self.node('apply', to, check=0).stdout
+        calls = self.calls_list()
+        self.assertLess(calls.index('prepare traefik'), calls.index(next(c for c in calls if 'traefik up' in c)))
+        self.assertIn('@@done traefik', out)
+
+    def test_the_backup_window_needs_the_one_off_flag_and_then_pauses_the_timers(self):
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('komodo 2')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.env['FAKE_HOUR'] = '2'
+        self.assertIn('--during-backups', self.node('apply', to, check=3).stderr)
+        self.node('apply', to, '--during-backups', check=0)
+        calls = self.calls_list()
+        self.assertIn('systemctl stop purrbrews-backup@nightly.timer', calls)
+        self.assertIn('systemctl start purrbrews-backup@nightly.timer', calls)
+        self.assertLess(calls.index('systemctl stop purrbrews-backup@nightly.timer'),
+                        calls.index(next(c for c in calls if ' up ' in c)))
+        self.assertEqual(calls[-1], 'systemctl start purrbrews-backup@nightly.timer', 'the timers come back at the end')
+
     # ── back ────────────────────────────────────────────────────────────────
     def test_back_recreates_on_the_old_commit_but_leaves_a_migrated_database_alone(self):
         self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')
@@ -397,7 +457,7 @@ class FleetFromTheMac(unittest.TestCase):
         done = self.fleet()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         runs = (self.work / 'runs').read_text().split('\n')
-        self.assertEqual([r for r in runs if r], ['192.168.1.12 plan', '192.168.1.11 plan', '192.168.1.14 plan',
+        self.assertEqual([r for r in runs if r and 'relay' not in r], ['192.168.1.12 plan', '192.168.1.11 plan', '192.168.1.14 plan',
                                                   '192.168.1.13 plan'])
         self.assertIn("skipped: sieve (192.168.1.10) doesn't answer", done.stdout)
         self.assertIn(f'--apply --to {self.SHA}', done.stdout)
@@ -412,7 +472,7 @@ class FleetFromTheMac(unittest.TestCase):
     def test_apply_asks_once_then_updates_node_by_node(self):
         done = self.fleet('--apply', answers='yes\n')
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        runs = [r for r in (self.work / 'runs').read_text().split('\n') if r]
+        runs = [r for r in (self.work / 'runs').read_text().split('\n') if r and 'relay' not in r]
         self.assertEqual(runs[4:], ['192.168.1.12 apply', '192.168.1.11 apply', '192.168.1.14 apply',
                                     '192.168.1.13 apply'])
 
@@ -453,10 +513,41 @@ class FleetFromTheMac(unittest.TestCase):
         out = out.decode()
         self.assertEqual(proc.returncode, 0, out)
         self.assertIn('PAUSED on percolator: authelia', out)
-        runs = [r.strip() for r in (self.work / 'runs').read_text().split('\n') if r.strip()]
+        runs = [r.strip() for r in (self.work / 'runs').read_text().split('\n') if r.strip() and 'relay' not in r]
         self.assertEqual(runs, [f'plan {self.SHA}', f'apply {self.SHA}', f'apply {self.SHA} authelia'])
         self.assertIn('All nodes done', out)
         self.assertNotIn('Held for later', out)
+
+    def test_a_value_is_carried_between_nodes_without_being_shown_or_logged(self):
+        fake = 'b64fakevalue'  # a stand-in, not a real value
+        stub(self.bin / 'ssh', f'''
+            for a in "$@"; do last="$a"; done
+            for a in "$@"; do case "$a" in barista@*) host="${{a#barista@}}" ;; esac; done
+            case "$last" in
+              true) exit 0 ;;
+              *rev-parse*) echo {self.SHA} ;;
+              bash\\ -s*) IFS= read -r l1; IFS= read -r pw; IFS= read -r l3; IFS= read -r value; cat > /dev/null
+                         set -- $last; mode="$4"
+                         case "$host:$mode" in
+                           *:plan) echo '@@result planned' ;;
+                           *:apply) echo '@@result done' ;;
+                           192.168.1.12:relay-list) echo '@@relay komodo KOMODO_OIDC percolator authelia KOMODO_OIDC_CLIENT_SECRET' ;;
+                           192.168.1.11:relay-get) echo '@@value {fake}' ;;
+                           192.168.1.12:relay-get) echo '@@value -' ;;
+                           192.168.1.12:relay-set) echo "$value" > "$WORK/set-value"; echo '@@relayed komodo KOMODO_OIDC' ;;
+                           *:relay-list) : ;;
+                         esac ;;
+            esac
+            ''')
+        env = dict(self.env, PURRBREWS_NODES='cellar=192.168.1.12 percolator=192.168.1.11')
+        done = subprocess.run([BASH, str(FLEET_SCRIPT), '--apply'], input=f'{self.PW}\nyes\n', env=env,
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual((self.work / 'set-value').read_text().strip(), fake, 'the value reached the node that needs it')
+        self.assertIn('cellar komodo KOMODO_OIDC: carried over from percolator', done.stdout)
+        self.assertNotIn(fake, done.stdout + done.stderr)
+        for log in (self.work / 'logs').iterdir():
+            self.assertNotIn(fake, log.read_text())
 
     def test_the_node_side_hands_the_password_to_sudo_and_runs_the_commit_s_script(self):
         """The boot text, run through bash as ssh would on a node, with git standing in for the checkout."""

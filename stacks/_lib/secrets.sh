@@ -20,6 +20,9 @@
 #                                  hash of another value, made with the app's
 #                                  own image so the format is what it expects
 #   KEY  rsa <bits>                PEM private key on one line, \n escaped
+#   KEY  from <node> <app> <KEY>   made on another node; scripts/update-fleet.sh carries
+#                                  it across over SSH at the end of an update. Setup
+#                                  only writes it blank until then (it can't reach other nodes)
 #   NOTE <text>                    printed in the summary at the end
 #
 # Nothing that already has a real value is ever regenerated (mirror aside).
@@ -139,6 +142,9 @@ apply_secret() {  # apply_secret <app> <KEY> <kind> [args...]
       value="$(openssl genpkey -algorithm RSA -pkeyopt "rsa_keygen_bits:${1:-2048}" 2>/dev/null | sed ':a;N;$!ba;s/\n/\\n/g')"
       [[ "$value" == -----BEGIN* ]] || die "openssl genpkey failed for $key."
       env_put "$file" "$key" "$value"
+      ;;
+    from)   # carried across by scripts/update-fleet.sh; blank here until then
+      env_has "$file" "$key" || env_put "$file" "$key" ''
       ;;
     *) die "$app/secrets.conf: unknown kind '$kind' for $key" ;;
   esac

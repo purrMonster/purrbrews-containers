@@ -14,6 +14,10 @@
 #   ./update-fleet.sh --to <commit or tag>   a reviewed commit or a release tag (v1.0.0), instead of
 #                                            main as it is now; every node goes to the same commit
 #   ./update-fleet.sh --prune-firewall       with --apply: also delete firewall rules no app asks for now
+#   ./update-fleet.sh --during-backups       with --apply, one-off: run inside 01:00-05:00 anyway; each node
+#                                            waits for a running nightly backup and pauses its timers
+# Values one node makes and another needs (Komodo's sign-in secret, the Gatus backup token, luwak's
+# key) are carried across at the end of the run over SSH: never shown, logged or written to the Mac.
 #   ./update-fleet.sh --back --node grinder  that node's updated apps back on the commit before the update
 #
 # Node order, one at a time:
@@ -43,8 +47,8 @@ NODES="${PURRBREWS_NODES:-cellar=192.168.1.12 percolator=192.168.1.11 grinder=19
 LOG_DIR="${PURRBREWS_LOG_DIR:-$HOME/Library/Logs/purrbrews}"
 SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30"
 
-APPLY=0; BACK=0; PRUNE=''; ONLY_NODE=''; ONLY_APPS=''; TO=''
-usage() { sed -n '3,38p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+APPLY=0; BACK=0; PRUNE=''; DURING=''; ONLY_NODE=''; ONLY_APPS=''; TO=''
+usage() { sed -n '3,41p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 matches() { [[ "$1" =~ $2 ]]; }   # matches <text> <extended regex>
 
@@ -53,6 +57,7 @@ while [ $# -gt 0 ]; do
     --apply) APPLY=1 ;;
     --back) BACK=1 ;;
     --prune-firewall) PRUNE=--prune-firewall ;;
+    --during-backups) DURING=--during-backups ;;
     --node) ONLY_NODE="${2:-}"; shift ;;
     --only) ONLY_APPS="$(printf '%s' "${2:-}" | tr ',' ' ')"; shift ;;
     --to) TO="${2:-}"; shift ;;
@@ -72,6 +77,7 @@ fi
 [ $BACK -eq 0 ] || [ -n "$ONLY_NODE" ] || die "--back goes one node at a time: add --node <name>."
 [ $BACK -eq 0 ] || [ $APPLY -eq 0 ] || die "--back and --apply don't go together."
 [ -n "$PRUNE" ] && [ $APPLY -eq 0 ] && die "--prune-firewall only does something with --apply."
+[ -n "$DURING" ] && [ $APPLY -eq 0 ] && die "--during-backups only does something with --apply."
 
 mkdir -p "$LOG_DIR" || die "can't make $LOG_DIR"
 LOG="$LOG_DIR/update-$(date +%Y%m%d-%H%M%S).log"
@@ -85,9 +91,11 @@ trap 'rm -rf "$TMP"; unset PW' EXIT
 # from a commit that is on main.
 read -r -d '' BOOT <<'NODE_BOOT'
 IFS= read -r PURRBREWS_SUDO_PW
+IFS= read -r PURRBREWS_RELAY_VALUE
 {
 set -uo pipefail
 export PURRBREWS_SUDO_PW
+export PURRBREWS_RELAY_VALUE
 r=/opt/purrbrews
 d="$(mktemp -d)"
 trap 'rm -rf "$d"' EXIT
@@ -103,8 +111,10 @@ git -C "$r" merge-base --is-ancestor "$sha" origin/main 2>/dev/null || git -C "$
   || { echo "$sha is neither on this node's origin/main nor a release tag"; echo '@@result refused'; exit 3; }
 git -C "$r" show "$sha:scripts/update-node.sh" > "$d/update-node.sh" 2>/dev/null \
   || { echo "$sha has no scripts/update-node.sh; merge its pull request first"; echo '@@result refused'; exit 3; }
-if [ "$mode" = back ]; then bash "$d/update-node.sh" back < /dev/null
-else bash "$d/update-node.sh" "$mode" "$sha" "$@" < /dev/null; fi
+case "$mode" in
+  back|relay-*) PURRBREWS_RELAY_VALUE="$PURRBREWS_RELAY_VALUE" bash "$d/update-node.sh" "$mode" "$@" < /dev/null ;;
+  *) bash "$d/update-node.sh" "$mode" "$sha" "$@" < /dev/null ;;
+esac
 }
 NODE_BOOT
 
@@ -112,9 +122,58 @@ reachable() { ssh $SSH_OPTS -o ConnectTimeout=5 "$SSH_USER@$1" true < /dev/null 
 
 run_node() {  # run_node <node> <host> <mode> [args...]: output to the screen, the log and $TMP/<node>.out
   local node="$1" host="$2" mode="$3"; shift 3
-  { printf '%s\n' "IFS= read -r PURRBREWS_SUDO_PW"; printf '%s\n' "$PW"; printf '%s\n' "${BOOT#*$'\n'}"; } \
-    | ssh $SSH_OPTS "$SSH_USER@$host" "bash -s -- $mode $TO $*" 2>&1 | tee "$TMP/$node.out"
+  boot_stream '' | ssh $SSH_OPTS "$SSH_USER@$host" "bash -s -- $mode $TO $*" 2>&1 | tee "$TMP/$node.out"
   return "${PIPESTATUS[1]}"
+}
+
+# The boot text with the password, and a relayed value (or an empty line), each read by its own line.
+boot_stream() {
+  printf '%s\n' "IFS= read -r PURRBREWS_SUDO_PW"; printf '%s\n' "$PW"
+  printf '%s\n' "IFS= read -r PURRBREWS_RELAY_VALUE"; printf '%s\n' "$1"
+  printf '%s\n' "${BOOT#*$'\n'*$'\n'}"
+}
+
+# run_quiet <host> [value] <mode> [args...]: like run_node, but its output stays in memory: what
+# relay-get prints is a secret. Prints only the @@ lines.
+run_quiet() {
+  local host="$1" value="$2" mode="$3"; shift 3
+  boot_stream "$value" | ssh $SSH_OPTS "$SSH_USER@$host" "bash -s -- $mode $TO $*" 2>/dev/null | tr -d '\r' | grep '^@@' || true
+}
+
+host_of() { printf '%s\n' $NODES | sed -n "s/^$1=//p"; }
+
+# relay_pass <plan|apply>: every value a node needs from another, carried over where it differs.
+relay_pass() {
+  local how="$1" pair node host line app key snode sapp skey shost want have answer out
+  echo; echo "────────── values carried between nodes"
+  for pair in $UP; do
+    node="${pair%%=*}"; host="${pair#*=}"
+    while read -r line; do
+      case "$line" in "@@relay "*) ;; *) continue ;; esac
+      set -- $line
+      app="$2"; key="$3"; snode="$4"; sapp="$5"; skey="$6"
+      shost="$(host_of "$snode")"
+      case " $UP " in *" $snode=$shost "*) ;; *) echo "  $node $app $key: $snode isn't reachable, left as it is"; continue ;; esac
+      want="$(run_quiet "$shost" '' relay-get "$sapp" "$skey" | sed -n 's/^@@value //p')"
+      have="$(run_quiet "$host" '' relay-get "$app" "$key" | sed -n 's/^@@value //p')"
+      if [ -z "$want" ] || [ "$want" = "-" ]; then
+        echo "  $node $app $key: $snode hasn't made it yet ($sapp $skey); it's carried on the next run"
+      elif [ "$want" = "$have" ]; then
+        echo "  $node $app $key: already the same as on $snode"
+      elif [ "$how" = plan ]; then
+        echo "  $node $app $key: would be carried over from $snode $sapp, and $app restarted if it runs"
+      else
+        out="$(run_quiet "$host" "$want" relay-set "$app" "$key")"
+        case "$out" in
+          *"@@relayed $app $key"*) echo "  $node $app $key: carried over from $snode, $app restarted if it runs" ;;
+          *) echo "  $node $app $key: carrying it over FAILED; run again"; RELAY_FAILED=1 ;;
+        esac
+      fi
+      unset want have
+    done <<EOF_RELAY
+$(run_quiet "$host" '' relay-list)
+EOF_RELAY
+  done
 }
 
 result_of() { sed -n 's/^@@result //p' "$TMP/$1.out" | tail -n1 | tr -d '\r'; }
@@ -149,7 +208,7 @@ pause_for_held() {
     printf 'Type done once the steps are done (it checks them, then carries on), or skip to leave %s for later: ' "$apps" >&3
     read -r answer
     case "$answer" in
-      done) run_node "$node" "$host" apply $PRUNE $apps ;;
+      done) run_node "$node" "$host" apply $PRUNE $DURING $apps ;;
       *) echo "left for later: $apps"; return 0 ;;
     esac
   done
@@ -200,9 +259,10 @@ for pair in $UP; do
 done
 
 if [ $APPLY -eq 0 ]; then
+  relay_pass plan
   echo
   echo "Dry run done; nothing changed. To update, the same command with --apply:"
-  echo "  $0 --apply${ONLY_NODE:+ --node $ONLY_NODE}${ONLY_APPS:+ --only $(echo $ONLY_APPS | tr ' ' ',')} --to ${REF:-$TO}"
+  echo "  $0 --apply${DURING:+ $DURING}${ONLY_NODE:+ --node $ONLY_NODE}${ONLY_APPS:+ --only $(echo $ONLY_APPS | tr ' ' ',')} --to ${REF:-$TO}"
   exit 0
 fi
 
@@ -216,7 +276,7 @@ for pair in $UP; do
   node="${pair%%=*}"; host="${pair#*=}"
   printf '\n────────── %s (%s): update\n' "$node" "$host"
   offer_setup "$node" "$host"
-  run_node "$node" "$host" apply $PRUNE $ONLY_APPS
+  run_node "$node" "$host" apply $PRUNE $DURING $ONLY_APPS
   pause_for_held "$node" "$host"
   case "$(result_of "$node")" in
     done|partial) ;;
@@ -231,6 +291,10 @@ for pair in $UP; do
   esac
 done
 
+RELAY_FAILED=0
+relay_pass apply
+[ "$RELAY_FAILED" -eq 0 ] || echo "Some values weren't carried over (above); the rest of the run is done."
+
 # Held apps waiting for a pasted value (Komodo's secret from percolator): offered once more, now that
 # the nodes before have run.
 if [ -n "$HELD" ] && [ -t 0 ]; then
@@ -241,7 +305,7 @@ if [ -n "$HELD" ] && [ -t 0 ]; then
     grep -q '^@@pending ' "$TMP/$node.out" || continue
     echo; echo "Back to $node for $apps, now that the nodes it needed have run."
     offer_setup "$node" "$host"
-    run_node "$node" "$host" apply $apps
+    run_node "$node" "$host" apply $DURING $apps
     pause_for_held "$node" "$host"
     [ "$(result_of "$node")" = held ] || HELD="$(printf '%s\n' $HELD | grep -v "^$node:" | tr '\n' ' ')"
   done

@@ -10,12 +10,18 @@
 #   update-node.sh setup <commit>            check out <commit> and run ./setup-secrets.sh, for settings
 #                                            that have to be typed or pasted (needs a terminal)
 #   update-node.sh back                      the apps this update changed, back on the commit before it
+#   update-node.sh relay-list | relay-get <app> <KEY> | relay-set <app> <KEY>
+#                                            values made on another node (see "values made on one node")
+# apply also takes --prune-firewall (below) and --during-backups: a one-off override of the backup
+# window that waits for a running nightly backup and pauses this node's backup timers meanwhile.
 #
 # An app is updated when it runs here already and the commit changes its files (anything but docs,
 # backup and firewall lists) or pins an image it doesn't run. Nothing that isn't running is started.
 # Apply, in this order, stopping at the first failure:
 #   1. checks: not root, no local changes, <commit> on main and newer, not in the backup window
-#   2. checks out <commit>, then asks each app before anything else: <app>/update-check.sh if it has
+#   2. checks out <commit>; runs <app>/update-prepare.sh where an app has one, which does by script
+#      what a hand used to (Authelia: korat and the bot groups in LLDAP; Open WebUI: its gate); then
+#      asks each app before anything else: <app>/update-check.sh if it has
 #      one (Authelia: can korat sign in; pourOver: is its token long enough), and an app whose image
 #      upgrade is gated (prepare.sh, docs/image-upgrades.md) whether the gate is open. A no holds that
 #      app, with the steps it prints; the others go on.
@@ -233,9 +239,9 @@ show_plan() {  # show_plan <from> <to>
     for line in "${PLAN[@]}"; do apps+=("${line%%|*}"); done
     errs="$(mktemp)"
     held="$(ask_apps_at "$2" "${apps[@]}" 2> "$errs")"
+    [[ ! -s "$errs" ]] || { note "what the apps' own steps and checks say:"; cat "$errs"; }
     if [[ -n "$held" ]]; then
-      note "held on --apply, until the steps below are done: $(tr '\n' ' ' <<< "$held")"
-      cat "$errs"
+      note "held on --apply, until the steps above are done: $(tr '\n' ' ' <<< "$held")"
       while IFS= read -r app; do mark "hold $app"; done <<< "$held"
     fi
     rm -f "$errs"
@@ -328,7 +334,37 @@ guards() {  # guards <to>
   git_r merge-base --is-ancestor "$1" origin/main || refuse "$1 isn't on main, so it wasn't merged."
   local hour
   hour="$(TZ=Asia/Kolkata date +%-H)"
-  if (( hour >= 1 && hour < 5 )); then refuse "the nightly backups run between 01:30 and 05:00 IST. Try later."; fi
+  if (( hour >= 1 && hour < 5 )); then
+    [[ $DURING -eq 1 ]] || refuse "the nightly backups run between 01:30 and 05:00 IST. Try later, or pass --during-backups once."
+    hold_backups
+  fi
+}
+
+# --during-backups, a one-off: a nightly backup running now is waited for (up to 30 minutes), then this
+# node's backup timers are stopped for the update and started again at the end, success or not. A
+# timer is Persistent, so a 01:30 run missed meanwhile starts as soon as it's back. The dumps here and
+# the nightly's also share backup.sh's lock, so they never run at the same moment.
+hold_backups() {
+  local waited=0 t
+  while [[ -n "$(systemctl list-units --plain --no-legend --state=active 'purrbrews-backup@*.service' 2>/dev/null)" ]]; do
+    (( waited < 1800 )) || refuse "the nightly backup is still running after 30 minutes; try again when it's done."
+    (( waited > 0 )) || note "the nightly backup is running; waiting for it to finish"
+    sleep 30; waited=$((waited + 30))
+  done
+  STOPPED_TIMERS="$(systemctl list-units --plain --no-legend --state=active 'purrbrews-backup@*.timer' 2>/dev/null | awk '{print $1}')"
+  for t in $STOPPED_TIMERS; do
+    sudo systemctl stop "$t" || refuse "couldn't pause $t, so nothing was changed."
+    note "paused $t for the update"
+  done
+  trap 'restart_backups' EXIT
+}
+
+restart_backups() {
+  local t
+  for t in ${STOPPED_TIMERS:-}; do
+    sudo systemctl start "$t" && note "started $t again" || printf 'WARNING: start %s again: sudo systemctl start %s\n' "$t" "$t" >&2
+  done
+  STOPPED_TIMERS=''
 }
 
 node_value() {  # node_value <KEY> [default]: the effective setting, as compose.sh sees it
@@ -346,9 +382,8 @@ ask_apps_at() {
   shift
   if [[ "$(git_r rev-parse "$commit")" != "$(git_r rev-parse HEAD)" ]]; then
     tmp="$(mktemp -d)"; chmod 700 "$tmp"; base="$tmp"
-    local paths=() p
-    for p in stacks/_lib stacks/fleet.env "nodes/$NODE"; do git_r cat-file -e "$commit:$p" 2>/dev/null && paths+=("$p"); done
-    for app in "$@"; do path="$(app_path "$commit" "$app")"; [[ -z "$path" ]] || paths+=("$path"); done
+    local paths=() p f
+    for p in stacks "nodes/$NODE"; do git_r cat-file -e "$commit:$p" 2>/dev/null && paths+=("$p"); done
     if ! git_r archive "$commit" "${paths[@]}" | tar -x -C "$tmp"; then
       rm -rf "$tmp"
       echo "  couldn't read the checks of $commit, so every app counts as held" >&2
@@ -357,15 +392,25 @@ ask_apps_at() {
     fi
     [[ ! -f "$ROOT/.env" ]] || cp -p "$ROOT/.env" "$tmp/.env"
     [[ ! -f "$ROOT/nodes/$NODE/.env.local" ]] || cp -p "$ROOT/nodes/$NODE/.env.local" "$tmp/nodes/$NODE/.env.local"
-    for app in "$@"; do
-      path="$(app_path "$commit" "$app")"
-      [[ -n "$path" && -f "$ROOT/$path/secrets.env.local" ]] && cp -p "$ROOT/$path/secrets.env.local" "$tmp/$path/"
-    done
+    while IFS= read -r f; do   # every app's settings, as copies only (a prepare step reads another app's)
+      [[ -d "$tmp/$(dirname "$f")" ]] && cp -p "$ROOT/$f" "$tmp/$f"
+    done < <(cd "$ROOT" && find stacks -name secrets.env.local -type f)
   fi
   data="$(node_value DATA_DIR /srv/data)"
+  local rc
   for app in "$@"; do
     path="$(app_path "$commit" "$app")"
     [[ -n "$path" ]] || continue
+    # update-prepare.sh does what a hand would (LLDAP for Authelia, Open WebUI's gate). In the dry run it
+    # only says what it would do, and the checks after it are left until --apply, when it has done it.
+    if [[ -f "$base/$path/update-prepare.sh" ]]; then
+      rc=0
+      if [[ -n "$tmp" ]]; then out="$(bash "$base/$path/update-prepare.sh" "$base/nodes/$NODE" --dry-run 2>&1)" || rc=$?
+      else out="$(bash "$base/$path/update-prepare.sh" "$base/nodes/$NODE" 2>&1)" || rc=$?; fi
+      printf '%s\n' "$out" >&2
+      if [[ -n "$tmp" && $rc -eq 10 ]]; then continue; fi
+      if [[ $rc -ne 0 ]]; then echo "  $app: its prepare step failed (above), so it waits" >&2; echo "$app"; continue; fi
+    fi
     if [[ -f "$base/$path/update-check.sh" ]]; then
       if ! out="$(bash "$base/$path/update-check.sh" "$base/nodes/$NODE" 2>&1)"; then
         printf '%s\n' "$out" >&2; echo "$app"; continue
@@ -606,27 +651,99 @@ do_back() {
   mark result back
 }
 
+# ── values made on one node, needed on another (secrets.conf: KEY from <node> <app> <KEY>) ───────
+# update-fleet.sh asks each node what it needs (relay-list), reads the value where it's made
+# (relay-get, base64 on stdout, which update-fleet.sh keeps in memory only) and hands it over on stdin
+# (relay-set, from PURRBREWS_RELAY_VALUE). Values are never printed or logged. None of this dumps or
+# pulls anything, so it isn't bound by the backup window.
+dir_of() {  # dir_of <app or tool>: stacks/<group>/<name> in the checkout
+  local d
+  for d in "$ROOT"/stacks/*/"$1"; do [[ -d "$d" ]] && { printf '%s' "${d#"$ROOT"/}"; return 0; }; done
+  return 0
+}
+
+node_names() {  # this node's APPS and TOOLS, one per line
+  (
+    APPS=(); TOOLS=()
+    # shellcheck source=/dev/null
+    source "$ROOT/nodes/$NODE/node.conf"
+    printf '%s\n' "${APPS[@]}" "${TOOLS[@]}"
+  )
+}
+
+do_relay_list() {
+  local name dir spec key kind node app src
+  while IFS= read -r name; do
+    dir="$(dir_of "$name")"
+    [[ -n "$dir" ]] || continue
+    for spec in "$ROOT/$dir"/secrets*.conf; do
+      [[ -f "$spec" ]] || continue
+      while read -r key kind node app src _; do
+        [[ "$kind" == from && -n "$src" ]] && mark "relay $name $key $node $app $src"
+      done < "$spec"
+    done
+  done < <(node_names)
+  mark result listed
+}
+
+do_relay_get() {
+  local dir value
+  dir="$(dir_of "$RELAY_APP")"
+  value="$(cd "$ROOT/nodes/$NODE" && bash -c 'source ../../stacks/_lib/common.sh; env_get "$1" "$2"' _ "$ROOT/$dir/secrets.env.local" "$RELAY_KEY")"
+  if is_unset "$value"; then mark "value -"; else mark "value $(printf '%s' "$value" | base64 -w0)"; fi
+}
+is_unset() { [[ -z "$1" || "$1" == *REPLACE_ME* ]]; }
+
+do_relay_set() {
+  [[ $EUID -ne 0 ]] || refuse "run this as barista, not with sudo."
+  local dir file value
+  dir="$(dir_of "$RELAY_APP")"
+  [[ -n "$dir" ]] || refuse "$RELAY_APP isn't in this checkout."
+  file="$ROOT/$dir/secrets.env.local"
+  value="$(printf '%s' "${PURRBREWS_RELAY_VALUE:-}" | base64 -d 2>/dev/null)" || refuse "the value didn't arrive whole."
+  is_unset "$value" && refuse "no value arrived for $RELAY_KEY."
+  (umask 077; touch "$file")
+  cp -p "$file" "$file.before-relay"
+  (cd "$ROOT/nodes/$NODE" && bash -c 'source ../../stacks/_lib/common.sh; env_put "$1" "$2" "$3"' _ "$file" "$RELAY_KEY" "$value")
+  unset value
+  note "$RELAY_APP: $RELAY_KEY carried over (previous file kept as secrets.env.local.before-relay)"
+  cd "$ROOT/nodes/$NODE"
+  if [[ -f "$ROOT/$dir/docker-compose.yml" && -n "$(running_images "$dir")" ]]; then
+    ./render-configs.sh > /dev/null || stop "render-configs failed after carrying $RELAY_KEY" "./render-configs.sh"
+    ./compose.sh "$RELAY_APP" up -d --force-recreate --wait --wait-timeout "$WAIT" \
+      || stop "$RELAY_APP didn't come back after $RELAY_KEY was carried over." "./compose.sh $RELAY_APP logs --tail 50"
+    note "$RELAY_APP restarted with it"
+  fi
+  mark "relayed $RELAY_APP $RELAY_KEY"
+  mark result relayed
+}
+
 main() {
   local mode="${1:-}" to=''
   shift || true
-  ONLY=(); PRUNE=0
+  ONLY=(); PRUNE=0; DURING=0
   case "$mode" in
     plan|apply|setup) to="${1:-}"; shift || true
       [[ "$to" =~ ^[0-9a-f]{40}$ ]] || refuse "give the full commit to go to."
       local a
       for a in "$@"; do
         if [[ "$a" == --prune-firewall ]]; then PRUNE=1
+        elif [[ "$a" == --during-backups ]]; then DURING=1
         elif [[ "$a" =~ ^[a-z0-9-]+$ ]]; then ONLY+=("$a")
         else refuse "not an app name: $a"; fi
       done ;;
     back) ;;
-    -h|--help|'') sed -n '3,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    relay-list) ;;
+    relay-get|relay-set) [[ "${1:-}" =~ ^[a-z0-9-]+$ && "${2:-}" =~ ^[A-Z_][A-Z0-9_]*$ ]] || refuse "usage: $mode <app> <KEY>"
+      RELAY_APP="$1"; RELAY_KEY="$2" ;;
+    -h|--help|'') sed -n '3,47p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) refuse "unknown mode: $mode" ;;
   esac
   find_node
   log "$NODE"
   case "$mode" in
     plan) do_plan "$to" ;; apply) do_apply "$to" ;; setup) do_setup "$to" ;; back) do_back ;;
+    relay-list) do_relay_list ;; relay-get) do_relay_get ;; relay-set) do_relay_set ;;
   esac
 }
 
