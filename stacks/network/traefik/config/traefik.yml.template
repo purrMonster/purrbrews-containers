@@ -26,6 +26,13 @@ entryPoints:
         # v3 defaults readTimeout to 60s, which cuts off large uploads
         # mid-transfer (Immich on grinder; same as traefik-ingress).
         readTimeout: 0s
+    # The same response headers percolator's traefik-ingress adds to every
+    # route (HSTS, nosniff, referrer policy), so apps here get them too.
+    # CrowdSec isn't added: its bouncer needs a LAPI key per node and a way to
+    # reach percolator's LAPI, which is a separate change.
+    http:
+      middlewares:
+        - security-headers@file
 
 certificatesResolvers:
   cloudflare:

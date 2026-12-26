@@ -9,8 +9,13 @@
 # Mongo 5+ needs AVX. cellar has it; if this ever moves, check
 # `grep avx /proc/cpuinfo` first, or it dies with "Illegal instruction".
 #
-# Local login only, no Authelia/OIDC. That was a choice, not a gap: if
-# Authelia is down, Komodo is the thing I'll want to reach.
+# Sign-in is OIDC against Authelia on percolator (2026-12-26, security
+# review finding 3), with the local login kept as the break-glass until an
+# OIDC login has worked; KOMODO_LOCAL_AUTH turns it off later. If Authelia
+# is down: KOMODO_LOCAL_AUTH=true in nodes/cellar/.env.local, recreate
+# komodo-core, and reach it through `ssh -L 9120:127.0.0.1:9120 barista@cellar`
+# (nodes/cellar/README.md, "Komodo: sign-in and break-glass"). That keeps a
+# way in that doesn't need Authelia, which is why it used to be local only.
 #
 # Images: komodo-core / komodo-periphery, by tag and digest (Core has
 # root on every node; I don't want it changing under me), mongo 7.0. Core and
@@ -47,11 +52,18 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
-    # Published for two reasons: the other nodes' Periphery agents connect
-    # here (Docker networks don't span hosts), and it's the way in when
-    # Traefik or Authelia is down. firewall limits it to the LAN.
+    # Published because the other nodes' Periphery agents connect here
+    # (Docker networks don't span hosts). firewall limits it to those four
+    # node IPs; people come in through Traefik, or an SSH tunnel to
+    # 127.0.0.1:9120 when Traefik is down.
     ports:
       - "9120:9120"
+    # Explicit, like Home Assistant's: Docker copies the host's resolv.conf
+    # at create time, and Core has to resolve authelia.${DOMAIN} through the
+    # Pi-holes for OIDC. Container names on proxy still resolve as before.
+    dns:
+      - ${DNS_PRIMARY:-192.168.1.10}
+      - ${DNS_SECONDARY:-192.168.1.13}
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.komodo.rule=Host(`komodo.${DOMAIN}`)"
@@ -74,7 +86,9 @@ services:
       # Core writes its key pair into the shared keys directory on first boot,
       # which is how the local Periphery below trusts it without any copying.
       KOMODO_PERIPHERY_PUBLIC_KEY: file:/config/keys/periphery.pub
-      KOMODO_LOCAL_AUTH: "true"
+      # Local (username/password) login: the break-glass. On until an OIDC
+      # login has worked; then false in nodes/cellar/.env.local.
+      KOMODO_LOCAL_AUTH: ${KOMODO_LOCAL_AUTH:-true}
       KOMODO_INIT_ADMIN_USERNAME: barista
       KOMODO_INIT_ADMIN_PASSWORD: ${KOMODO_INIT_ADMIN_PASSWORD}
       KOMODO_FIRST_SERVER_NAME: cellar
@@ -86,8 +100,19 @@ services:
       # Nobody else gets to sign up. Upstream defaults this to false; with
       # root on every node behind this login, open registration is the last
       # thing I want. The admin account above already exists.
+      # It also covers OIDC sign-ups (Komodo 2.2: the per-provider settings
+      # fall back to this one), so nobody gets an account by passing
+      # Authelia. barista links its OIDC login from its own profile instead.
       KOMODO_DISABLE_USER_REGISTRATION: "true"
-      KOMODO_OIDC_ENABLED: "false"
+      # Sign in with Authelia. The client is `komodo` in Authelia's
+      # configuration.yml.template; the secret is generated on percolator and
+      # pasted here by ./setup-secrets.sh (secrets.conf). The callback is
+      # KOMODO_HOST + /auth/oidc/callback. KOMODO_OIDC_ENABLED=false in
+      # nodes/cellar/.env.local turns it off without touching this file.
+      KOMODO_OIDC_ENABLED: ${KOMODO_OIDC_ENABLED:-true}
+      KOMODO_OIDC_PROVIDER: https://authelia.${DOMAIN}
+      KOMODO_OIDC_CLIENT_ID: komodo
+      KOMODO_OIDC_CLIENT_SECRET: ${KOMODO_OIDC_CLIENT_SECRET:-}
     volumes:
       - ${DATA_DIR:?}/komodo/keys:/config/keys
       - ${DATA_DIR:?}/komodo/backups:/backups

@@ -44,7 +44,7 @@ start a version that hasn't been acknowledged in the node's `.env.local`.
 | OpenCloud (grinder) | `OPENCLOUD_UPGRADE_READY` | the pinned major, e.g. `9` |
 | Meilisearch for Karakeep (mochaPot) | `KARAKEEP_SEARCH_UPGRADE_READY` | the version, e.g. `1.55.0` |
 | Traccar (mochaPot) | `TRACCAR_UPGRADE_READY` | the version, e.g. `6.18` |
-| Open WebUI (grinder) | `OPENWEBUI_UPGRADE_READY` | the version, e.g. `0.11.4` |
+| Open WebUI (grinder) | `OPENWEBUI_UPGRADE_READY` | the version, e.g. `0.14.3` |
 
 The gate records the version the data is on in `.upgrade-gate-<KEY>`, beside
 the data (so it's backed up and restored with it): on a fresh install, and
@@ -142,6 +142,11 @@ repo now pins a release (0.12.0 since 2026-10-13). Read the release notes from
 0.11.3 up, back up `openwebui/webui.db` (grinder's `sqlite` backup line does this
 nightly), set `OPENWEBUI_UPGRADE_READY` to the version `compose.sh` names, start
 it, check a login and a chat.
+
+0.14 changes the database on its first start, and 0.13 can't use it afterwards:
+copy `openwebui/webui.db` with the app stopped, then set
+`OPENWEBUI_UPGRADE_READY=0.14.3`. Python tools and functions must be `async`
+from 0.14 on; it converts simple ones and names any it can't.
 
 ## Others worth a look before deploying
 
