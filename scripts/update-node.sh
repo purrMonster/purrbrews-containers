@@ -1,0 +1,575 @@
+#!/usr/bin/env bash
+#
+# update-node.sh: brings the node it runs on to one reviewed commit of main, and touches only the apps
+# that commit changes. scripts/update-fleet.sh starts it on every node from the Mac; it can also run on
+# its own, as barista in any folder:
+#
+#   update-node.sh plan  <commit>            what would change here; changes nothing
+#   update-node.sh apply <commit> [--prune-firewall] [app...]
+#                                            do it (only those apps, if named)
+#   update-node.sh setup <commit>            check out <commit> and run ./setup-secrets.sh, for settings
+#                                            that have to be typed or pasted (needs a terminal)
+#   update-node.sh back                      the apps this update changed, back on the commit before it
+#
+# An app is updated when it runs here already and the commit changes its files (anything but docs,
+# backup and firewall lists) or pins an image it doesn't run. Nothing that isn't running is started.
+# Apply, in this order, stopping at the first failure:
+#   1. checks: not root, no local changes, <commit> on main and newer, not in the backup window
+#   2. checks out <commit>, then asks each app before anything else: <app>/update-check.sh if it has
+#      one (Authelia: can korat sign in; pourOver: is its token long enough), and an app whose image
+#      upgrade is gated (prepare.sh, docs/image-upgrades.md) whether the gate is open. A no holds that
+#      app, with the steps it prints; the others go on.
+#      Then pulls the images (a failed pull puts the checkout back; nothing restarted)
+#   3. a fresh database dump (./backup.sh dump) when an app with a database is about to change, read back,
+#      and a copy kept in /root/purrbrews-update/<time>, since the nightly dump replaces the dump store
+#   4. ./setup-secrets.sh (it renders the configs too), or only ./render-configs.sh while a setting waits
+#      for input: setup can't ask without a terminal, and an optional question it can't ask counts as
+#      answered blank for good. Apps waiting for input, or with new secrets, are held instead.
+#   5. sudo ./firewall.sh when a firewall list changed. It only adds rules and never touches SSH.
+#      Rules it made once and no app asks for now (Komodo's and Scrutiny's old "from LAN") are listed;
+#      with --prune-firewall they are deleted, only after firewall.sh added the new ones in this run,
+#      only rules tagged "purrbrews <this node>: ", never one for port 22 or SSH.
+#   6. each app in node.conf order: ./compose.sh <app> up -d --wait, recreated when its files or its
+#      rendered config changed (a mounted config isn't reread otherwise), then healthy or stop.
+#      A held app keeps the rendered config it runs with, so a restart can't pick up the new one early.
+#   7. <app>/update-verify.sh for every running app that has one (purrCafe: can it still read Home
+#      Assistant). A failure is reported with what to do; nothing is undone for it.
+# The first commit and what was done are kept in ~/.purrbrews-update, so a rerun after a failure picks
+# up where it stopped, and back knows where to go. Old images stay (PURRBREWS_KEEP_IMAGES) for back.
+#
+# Exit: 0 done, 2 done with apps held for later, 1 stopped by a failure, 3 refused before any change.
+# Lines starting with @@ are for update-fleet.sh.
+#
+set -Eeuo pipefail
+
+ROOT=/opt/purrbrews
+STATE_HOME="$HOME/.purrbrews-update"
+COPIES=/root/purrbrews-update
+WAIT=300   # seconds an app may take to become healthy
+export PURRBREWS_KEEP_IMAGES=1
+
+log()  { printf '\n\033[1;36m==>\033[0m %s\n' "$*"; }
+note() { printf '  %s\n' "$*"; }
+mark() { printf '@@%s\n' "$*"; }
+refuse() { printf '\nREFUSED: %s\n' "$*" >&2; mark result refused; exit 3; }
+stop() {   # stop <what failed> [how to look]
+  printf '\nSTOPPED: %s\n' "$1" >&2
+  [[ -z "${2:-}" ]] || printf '  look: %s\n' "$2" >&2
+  printf '  The apps before it are updated; nothing after it ran.\n' >&2
+  printf '  Fix it and run the update again (it carries on), or go back: update-fleet.sh --back --node %s\n' "$NODE" >&2
+  mark result failed
+  exit 1
+}
+
+git_r() { git -C "$ROOT" "$@"; }
+
+# ── what the commits say ────────────────────────────────────────────────────
+apps_at() {   # apps_at <commit>: node.conf's APPS at that commit, one per line
+  (
+    APPS=()
+    # shellcheck source=/dev/null
+    source <(git_r show "$1:nodes/$NODE/node.conf")
+    printf '%s\n' "${APPS[@]}"
+  )
+}
+
+app_path() {  # app_path <commit> <app>: stacks/<group>/<app>, or nothing
+  git_r ls-tree -r --name-only "$1" stacks | sed -nE "s#^(stacks/[^/]+/$2)/docker-compose\.yml\$#\1#p" | head -n1 || true
+}
+
+changed_files() {  # changed_files <from> <to> <path>: files that matter to a running app
+  git_r diff --name-only "$1" "$2" -- "$3" | grep -vE '(\.md|/backup|/firewall|/avatars/.*)$' || true
+}
+
+pinned_images() {  # pinned_images <commit> <path>: literal image lines (none with a $ in them)
+  git_r show "$1:$2/docker-compose.yml" 2>/dev/null \
+    | sed -nE "s/^[[:space:]]*image:[[:space:]]*[\"']?([^\"' #]+).*/\1/p" | grep -v '\$' || true
+}
+
+running_images() {  # running_images <path>: images of the app's running containers
+  sudo docker ps --filter "label=com.docker.compose.project.working_dir=$ROOT/$1" --format '{{.Image}}' 2>/dev/null \
+    | sort -u || true
+}
+
+image_change() {  # image_change <commit> <path>: "old → new" for each pinned image that isn't running
+  local want have short
+  have="$(running_images "$2")"
+  while IFS= read -r want; do
+    [[ -n "$want" ]] || continue
+    grep -qxF "$want" <<< "$have" && continue
+    short="${want%@*}"; short="${short##*/}"
+    printf '%s ' "$short"
+  done < <(pinned_images "$1" "$2")
+}
+
+has_database() {  # has_database <commit> <path>: its backup file dumps a database
+  grep -qE '^[[:space:]]*(pg|mongo|sqlite)[[:space:]]' < <(git_r show "$1:$2/backup" 2>/dev/null || true)
+}
+
+gated() {  # gated <commit> <path>: its prepare.sh holds image upgrades until acknowledged
+  grep -q 'upgrade-gate' < <(git_r show "$1:$2/prepare.sh" 2>/dev/null || true)
+}
+
+# Settings setup-secrets.sh would have to ask for: prompt keys not answered yet (an optional one counts as
+# answered once it is in the file, even blank), and new required keys in local.env.example.
+pending_input() {  # pending_input <commit>: "<app> <KEY>" or ".env.local <KEY>", one per line
+  local app path file key kind rest current line
+  while IFS= read -r app; do
+    path="$(app_path "$1" "$app")"
+    [[ -n "$path" ]] || continue
+    file="$ROOT/$path/secrets.env.local"
+    while read -r key kind rest; do
+      [[ "$kind" == prompt && -n "$key" && "$key" != \#* ]] || continue
+      current="$(grep -E "^$key=" "$file" 2>/dev/null | tail -n1 || true)"
+      if [[ "$rest" == optional* ]]; then
+        [[ -n "$current" && "$current" != *REPLACE_ME* ]] || echo "$app $key"
+      else
+        current="${current#*=}"; current="${current//[\"\']/}"
+        [[ -n "$current" && "$current" != *REPLACE_ME* ]] || echo "$app $key"
+      fi
+    done < <(git_r show "$1:$path/secrets.conf" 2>/dev/null || true)
+  done < <(apps_at "$1")
+  while IFS= read -r line; do
+    [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=.*REPLACE_ME ]] || continue
+    grep -qE "^${BASH_REMATCH[1]}=" "$ROOT/nodes/$NODE/.env.local" 2>/dev/null || echo ".env.local ${BASH_REMATCH[1]}"
+  done < <(git_r show "$1:nodes/$NODE/local.env.example" 2>/dev/null || true)
+}
+
+prompt_text() {  # prompt_text <commit> <app> <KEY>: the question setup-secrets.sh asks
+  local path
+  path="$(app_path "$1" "$2")"
+  git_r show "$1:$path/secrets.conf" 2>/dev/null \
+    | sed -nE "s/^$3[[:space:]]+prompt[[:space:]]+(optional[[:space:]]+)?//p" | head -n1 || true
+}
+
+# PLAN: one line per app this node runs at <to>: "<app>|<force|image|env>|<why>"
+build_plan() {  # build_plan <from> <to>
+  local from="$1" to="$2" app path files images envwide=0 why kind
+  PLAN=(); IDLE=(); NEW_SECRETS=(); FIREWALL=0; DUMP=()
+  if [[ -n "$(git_r diff --name-only "$from" "$to" -- stacks/fleet.env "nodes/$NODE/node.conf" "nodes/$NODE/local.env.example")" ]]; then
+    envwide=1
+  fi
+  if [[ -n "$(git_r diff --name-only "$from" "$to" -- stacks/_lib/firewall.sh)" ]]; then FIREWALL=1; fi
+  while IFS= read -r app; do
+    path="$(app_path "$to" "$app")"
+    [[ -n "$path" ]] || continue
+    if [[ -n "$(git_r diff --name-only "$from" "$to" -- "$path/firewall")" ]]; then FIREWALL=1; fi
+    if [[ -z "$(running_images "$path")" ]]; then
+      if [[ -n "$(git_r diff --name-only "$from" "$to" -- "$path")" ]]; then IDLE+=("$app"); fi
+      continue
+    fi
+    files="$(changed_files "$from" "$to" "$path" | sed "s#^$path/##" | tr '\n' ' ')"
+    images="$(image_change "$to" "$path")"
+    why='' kind=''
+    [[ -z "$images" ]] || { why="image ${images% }"; kind=image; }
+    if [[ -n "$files" ]]; then
+      why="${why:+$why; }files ${files% }"
+      # compose sees a changed compose file itself (image, labels, environment) and recreates only the
+      # containers that changed; any other file (a mounted config) needs the recreate forced.
+      if [[ -n "${files// /}" && -n "$(tr ' ' '\n' <<< "$files" | grep -vx -e docker-compose.yml -e '')" ]]; then kind=force
+      else kind=compose; fi
+    fi
+    if [[ -z "$kind" && $envwide -eq 1 ]]; then why='fleet or node settings changed'; kind='env'; fi
+    [[ -n "$kind" ]] || continue
+    if [[ -n "$images" ]] && has_database "$to" "$path"; then DUMP+=("$app"); why="$why; database dumped first"; fi
+    if [[ -n "$images" ]] && gated "$to" "$path"; then why="$why; GATED: needs its docs/image-upgrades.md steps first"; fi
+    if [[ " $files " == *" secrets.conf "* ]]; then NEW_SECRETS+=("$app"); fi
+    PLAN+=("$app|$kind|$why")
+  done < <(apps_at "$to")
+}
+
+only_filter() {  # keeps the PLAN lines of the apps named in ONLY (all when ONLY is empty)
+  [[ ${#ONLY[@]} -gt 0 ]] || return 0
+  local keep=() line a
+  for a in "${ONLY[@]}"; do
+    for line in "${PLAN[@]}"; do [[ "${line%%|*}" != "$a" ]] || keep+=("$line"); done
+    grep -q "^$a|" < <(printf '%s\n' "${PLAN[@]}") || note "$a: nothing to update here"
+  done
+  PLAN=("${keep[@]}")
+}
+
+show_plan() {  # show_plan <from> <to>
+  local line app rest
+  note "commit: $(git_r rev-parse --short "$1") → $(git_r log -1 --format='%h %s' "$2")" \
+       "($(git_r rev-list --count "$1..$2") commits)"
+  if [[ ${#PLAN[@]} -eq 0 ]]; then note "no running app here changes"; fi
+  for line in "${PLAN[@]}"; do
+    app="${line%%|*}"; rest="${line#*|}"
+    note "update  $(printf '%-18s' "$app") ${rest#*|}"
+    mark "change $app"
+  done
+  [[ ${#IDLE[@]} -eq 0 ]] || note "left alone, not running here: ${IDLE[*]}"
+  [[ $FIREWALL -eq 0 ]] || note "firewall: sudo ./firewall.sh (adds rules only)"
+  local stale
+  stale="$(stale_rules "$2")"
+  if [[ -n "$stale" ]]; then
+    note "firewall rules no app asks for any more$([[ $FIREWALL -eq 1 ]] && echo ' (once the new ones are in)'):"
+    printf '%s\n' "$stale" | sed 's/^[0-9]* */    /'
+    note "  removed with --prune-firewall, or by hand: sudo ufw status numbered, then sudo ufw delete <n>"
+    mark "stale-firewall $(printf '%s\n' "$stale" | wc -l | tr -d ' ')"
+  fi
+  [[ ${#DUMP[@]} -eq 0 ]] || note "a database dump first, kept as a copy: ${DUMP[*]}"
+  local key
+  while IFS=' ' read -r app key; do
+    [[ -n "$app" ]] || continue
+    note "waits for input: $app $key${app:+ ($(prompt_text "$2" "$app" "$key" 2>/dev/null))}"
+    mark "pending $app $key"
+  done < <(pending_input "$2")
+  return 0
+}
+
+# Firewall rules firewall.sh tagged "purrbrews <node>: <label>" whose label no app's firewall list has now.
+current_labels() {  # current_labels <commit>: every label this node's apps ask for at that commit
+  local app path line
+  while IFS= read -r app; do
+    path="$(app_path "$1" "$app")"
+    [[ -n "$path" ]] || continue
+    while IFS= read -r line; do
+      [[ "$line" == *#* && ! "$line" =~ ^[[:space:]]*# ]] || continue
+      line="${line#*#}"; line="${line# }"; line="${line%"${line##*[![:space:]]}"}"
+      [[ -n "$line" ]] && printf '%s\n' "$line"
+    done < <(git_r show "$1:$path/firewall" 2>/dev/null || true)
+  done < <(apps_at "$1")
+}
+
+stale_rules() {  # stale_rules <commit>: "<number> <the ufw line>" per stale rule, highest number first
+  local labels line num comment label keep l
+  labels="$(current_labels "$1")"
+  sudo ufw status numbered 2>/dev/null | while IFS= read -r line; do
+    [[ "$line" =~ ^\[\ *([0-9]+)\] ]] || continue
+    num="${BASH_REMATCH[1]}"
+    [[ "$line" == *"# purrbrews $NODE: "* ]] || continue
+    comment="${line##*# purrbrews $NODE: }"
+    shopt -s nocasematch
+    if [[ "$line" =~ (^|[^0-9])22(/tcp|/udp|[[:space:]]) || "$comment" == *ssh* ]]; then shopt -u nocasematch; continue; fi
+    shopt -u nocasematch
+    keep=0
+    while IFS= read -r l; do
+      [[ -n "$l" ]] || continue
+      label="$l"
+      [[ "$comment" == "$label" || "$comment" == "$label from "* ]] && keep=1
+    done <<< "$labels"
+    [[ $keep -eq 1 ]] || printf '%s %s\n' "$num" "$line"
+  done | sort -rn
+}
+
+prune_firewall() {
+  local num line
+  while read -r num line; do
+    [[ -n "$num" ]] || continue
+    sudo ufw --force delete "$num" > /dev/null && note "deleted: $line"
+  done < <(stale_rules HEAD)
+}
+
+# ── the node and its state ──────────────────────────────────────────────────
+find_node() {
+  local name d
+  name="$(sed -n 's/^NODE=//p' "$ROOT/.env" 2>/dev/null | tail -n1 | tr -d "\"'")"
+  [[ -n "$name" ]] || name="$(hostname -s)"
+  NODE=''
+  for d in "$ROOT"/nodes/*/; do
+    d="$(basename "$d")"
+    [[ "${d,,}" != "${name,,}" ]] || NODE="$d"
+  done
+  [[ -n "$NODE" ]] || refuse "'$name' isn't a node of this fleet."
+}
+
+rendered_hashes() {  # every rendered config of this node's apps, with its checksum
+  local app path
+  while IFS= read -r app; do
+    path="$(app_path HEAD "$app")"
+    [[ -n "$path" && -d "$ROOT/$path" ]] || continue
+    find "$ROOT/$path" -name '*.template' -type f | sort | while IFS= read -r t; do
+      [[ -f "${t%.template}" ]] && printf '%s %s\n' "$app" "$(sha256sum < "${t%.template}" | cut -c1-64)"
+    done
+  done < <(apps_at HEAD)
+  return 0
+}
+
+begin_state() {  # begin_state <to>: remembers the commit this update started from, once
+  install -d -m 700 "$STATE_HOME/current"
+  local s="$STATE_HOME/current"
+  [[ -f "$s/from" ]] || git_r rev-parse HEAD > "$s/from"
+  [[ -f "$s/rendered" ]] || rendered_hashes > "$s/rendered"
+  printf '%s\n' "$1" > "$s/to"
+}
+
+guards() {  # guards <to>
+  [[ $EUID -ne 0 ]] || refuse "run this as barista, not with sudo."
+  [[ -d "$ROOT/.git" ]] || refuse "$ROOT isn't a checkout."
+  [[ -z "$(git_r status --porcelain)" ]] || refuse "$ROOT has local changes: git -C $ROOT status"
+  git_r merge-base --is-ancestor "$1" origin/main || refuse "$1 isn't on main, so it wasn't merged."
+  local hour
+  hour="$(TZ=Asia/Kolkata date +%-H)"
+  if (( hour >= 1 && hour < 5 )); then refuse "the nightly backups run between 01:30 and 05:00 IST. Try later."; fi
+}
+
+node_value() {  # node_value <KEY> [default]: the effective setting, as compose.sh sees it
+  local v
+  v="$(cd "$ROOT/nodes/$NODE" && bash -c 'source ../../stacks/_lib/common.sh; load_node .; env_value "$1"' _ "$1")"
+  printf '%s' "${v:-${2:-}}"
+}
+
+ask_apps() {  # ask_apps <app...>: prints the ones that must be held, with their reasons on stderr
+  local app path out
+  for app in "$@"; do
+    path="$(app_path HEAD "$app")"
+    if [[ -f "$ROOT/$path/update-check.sh" ]]; then
+      if ! out="$(bash "$ROOT/$path/update-check.sh" "$ROOT/nodes/$NODE" 2>&1)"; then
+        printf '%s\n' "$out" >&2; echo "$app"; continue
+      fi
+      printf '%s\n' "$out" >&2
+    fi
+    if gated HEAD "$path" && [[ -n "$(image_change HEAD "$path")" ]]; then
+      if ! out="$(PURRBREWS_GATE_CHECK=1 PURRBREWS_NODE_DIR="$ROOT/nodes/$NODE" bash "$ROOT/$path/prepare.sh" "$(node_value DATA_DIR /srv/data)" 2>&1)"; then
+        printf '  %s\n' "$out" >&2; echo "$app"
+      fi
+    fi
+  done
+}
+
+keep_rendered() {  # keep_rendered <save|restore> <dir> <app...>: a held app's rendered configs stay as they run
+  local how="$1" dir="$2" app path t i=0; shift 2
+  for app in "$@"; do
+    path="$(app_path HEAD "$app")"
+    [[ -n "$path" && -d "$ROOT/$path" ]] || continue
+    while IFS= read -r t; do
+      i=$((i + 1))
+      if [[ "$how" == save ]]; then [[ ! -f "${t%.template}" ]] || cp -p "${t%.template}" "$dir/$i"
+      elif [[ -f "$dir/$i" ]]; then cp -p "$dir/$i" "${t%.template}"; fi
+    done < <(find "$ROOT/$path" -name '*.template' -type f | sort)
+  done
+}
+
+verify_all() {  # update-verify.sh of every running app that has one
+  local app path out
+  while IFS= read -r app; do
+    path="$(app_path HEAD "$app")"
+    [[ -n "$path" && -f "$ROOT/$path/update-verify.sh" && -n "$(running_images "$path")" ]] || continue
+    log "$app: checking it still works with the rest"
+    if out="$(bash "$ROOT/$path/update-verify.sh" "$ROOT/nodes/$NODE" 2>&1)"; then printf '%s\n' "$out"
+    else printf '%s\n' "$out"; mark "verify-failed $app"; fi
+  done < <(apps_at HEAD)
+}
+
+dump_first() {  # dump_first <app...>: a fresh, read-back dump of each, copied out of the dump store
+  local stamp marker dumps app fresh
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  marker="$(mktemp)"
+  dumps="$(node_value DUMP_DIR /srv/dumps)"
+  log "Database dump first: $*"
+  sudo "$ROOT/nodes/$NODE/backup.sh" dump || note "the dump reported a problem (above); checking the apps that change"
+  for app in "$@"; do
+    fresh="$(sudo find "$dumps/$NODE/$app" -maxdepth 1 -type f -newer "$marker" 2>/dev/null | head -n1 || true)"
+    if [[ -z "$fresh" ]]; then rm -f "$marker"; git_r checkout -q --detach "$FROM_HEAD"; stop "no fresh dump of $app, so nothing was updated." "sudo ./backup.sh dump"; fi
+    sudo install -d -m 700 "$COPIES/$stamp"
+    sudo cp -a "$dumps/$NODE/$app" "$COPIES/$stamp/"
+    printf '%s %s\n' "$app" "$COPIES/$stamp/$app" >> "$STATE_HOME/current/copies"
+    note "$app: copy kept in $COPIES/$stamp/$app"
+  done
+  rm -f "$marker"
+}
+
+# ── modes ───────────────────────────────────────────────────────────────────
+do_plan() {
+  local to="$1" from
+  from="$(cat "$STATE_HOME/current/from" 2>/dev/null || git_r rev-parse HEAD)"
+  git_r merge-base --is-ancestor "$from" "$to" || refuse "this node is on a commit that $to doesn't contain."
+  build_plan "$from" "$to"
+  only_filter
+  show_plan "$from" "$to"
+  mark result planned
+}
+
+do_setup() {
+  local to="$1"
+  [[ -t 0 ]] || refuse "setup asks questions, so it needs a terminal (update-fleet.sh opens one with ssh -t)."
+  guards "$to"
+  git_r merge-base --is-ancestor HEAD "$to" || refuse "this node is on a commit that $to doesn't contain."
+  begin_state "$to"
+  git_r checkout -q --detach "$to"
+  cd "$ROOT/nodes/$NODE"
+  ./setup-secrets.sh || note "Some values are still missing (listed above); the apps that need them stay held."
+}
+
+do_apply() {
+  local to="$1" from line app kind why held=() hold args failed_render=0 a pending dump=()
+  guards "$to"
+  FROM_HEAD="$(git_r rev-parse HEAD)"
+  git_r merge-base --is-ancestor HEAD "$to" || refuse "this node is on a commit that $to doesn't contain."
+  begin_state "$to"
+  from="$(cat "$STATE_HOME/current/from")"
+  build_plan "$from" "$to"
+  local full=("${PLAN[@]}")
+  only_filter
+  show_plan "$from" "$to"
+  if [[ ${#ONLY[@]} -gt 0 && ${#PLAN[@]} -eq 0 ]]; then mark result 'done'; exit 0; fi
+  if [[ ${#PLAN[@]} -eq 0 && $FIREWALL -eq 0 ]]; then
+    git_r checkout -q --detach "$to"
+    finish 0
+  fi
+  printf '%s\n' "${full[@]}" > "$STATE_HOME/current/plan"
+  local todo=()   # a rerun skips what an earlier run of this same commit finished
+  for line in "${PLAN[@]}"; do
+    if grep -qxF "${line%%|*} $to" "$STATE_HOME/current/done" 2>/dev/null; then note "${line%%|*}: done in an earlier run"
+    else todo+=("$line"); fi
+  done
+  PLAN=("${todo[@]}")
+  for a in "${DUMP[@]}"; do grep -q "^$a|" < <(printf '%s\n' "${PLAN[@]}") && dump+=("$a"); done
+
+  pending="$(pending_input "$to")"
+  if [[ -n "$pending" ]]; then
+    hold="$(cut -d' ' -f1 <<< "$pending" | sort -u | tr '\n' ' ')"
+    [[ " $hold " != *" .env.local "* ]] || refuse "new settings in .env.local need a value first: run setup (update-fleet.sh asks)."
+    read -r -a a <<< "$hold"
+    held+=("${a[@]}" "${NEW_SECRETS[@]}")
+  fi
+
+  log "Checking out $(git_r log -1 --format='%h %s' "$to")"
+  git_r checkout -q --detach "$to"
+  cd "$ROOT/nodes/$NODE"
+
+  local asked=() line2
+  for line2 in "${PLAN[@]}"; do [[ " ${held[*]} " == *" ${line2%%|*} "* ]] || asked+=("${line2%%|*}"); done
+  if [[ ${#asked[@]} -gt 0 ]]; then
+    log "Asking the apps whether they can go ahead"
+    while IFS= read -r a; do [[ -z "$a" ]] || held+=("$a"); done < <(ask_apps "${asked[@]}")
+    [[ ${#held[@]} -eq 0 ]] || note "held: ${held[*]}"
+  fi
+
+  log "Pulling images, before anything restarts"
+  for line in "${PLAN[@]}"; do
+    app="${line%%|*}"
+    [[ " ${held[*]} " != *" $app "* ]] || continue
+    if ! ./compose.sh "$app" pull -q; then
+      git_r checkout -q --detach "$FROM_HEAD"
+      stop "couldn't download $app's images, so nothing restarted and the checkout is back." \
+           "for 'unauthorized': sudo docker login ghcr.io -u purrMonster (a read:packages token)"
+    fi
+  done
+
+  local d keep=()
+  for d in "${dump[@]}"; do [[ " ${held[*]} " == *" $d "* ]] || keep+=("$d"); done
+  [[ ${#keep[@]} -eq 0 ]] || dump_first "${keep[@]}"
+
+  local kept
+  kept="$(mktemp -d)"
+  [[ ${#held[@]} -eq 0 ]] || keep_rendered save "$kept" "${held[@]}"
+  if [[ -z "$pending" ]]; then
+    log "Settings: ./setup-secrets.sh (it renders the configs too)"
+    ./setup-secrets.sh < /dev/null || note "Some values are still missing (listed above). compose.sh refuses an app that needs one."
+  else
+    log "Settings wait for input (${hold% }), so only ./render-configs.sh"
+    ./render-configs.sh || failed_render=1
+    note "held for now: ${held[*]}"
+  fi
+  [[ ${#held[@]} -eq 0 ]] || keep_rendered restore "$kept" "${held[@]}"
+  rm -rf "$kept"
+
+  if [[ $FIREWALL -eq 1 ]]; then
+    log "Firewall (adds rules only)"
+    sudo ./firewall.sh || stop "firewall.sh failed; nothing was restarted yet." "sudo ./firewall.sh --dry-run"
+    if [[ $PRUNE -eq 1 ]]; then
+      log "Firewall: deleting the rules no app asks for any more"
+      prune_firewall
+    fi
+  elif [[ $PRUNE -eq 1 ]]; then
+    note "--prune-firewall: firewall.sh didn't run in this update, so no rule is deleted"
+  fi
+
+  local after
+  after="$(rendered_hashes)"
+  for line in "${PLAN[@]}"; do
+    app="${line%%|*}"; kind="${line#*|}"; why="${kind#*|}"; kind="${kind%%|*}"
+    if [[ " ${held[*]} " == *" $app "* ]]; then note "$app: held"; mark "held $app"; continue; fi
+    args=(up -d --wait --wait-timeout "$WAIT")
+    if [[ "$kind" == force ]] || ! diff -q <(grep "^$app " "$STATE_HOME/current/rendered") <(grep "^$app " <<< "$after") >/dev/null; then
+      args+=(--force-recreate)
+    fi
+    log "$app: $why"
+    ./compose.sh "$app" "${args[@]}" || stop "$app didn't come up healthy." "./compose.sh $app ps; ./compose.sh $app logs --tail 50"
+    note "$app is up"
+    printf '%s %s\n' "$app" "$to" >> "$STATE_HOME/current/done"
+    mark "done $app"
+  done
+  [[ $failed_render -eq 0 ]] || note "some configs didn't render (above); their apps were held or kept their old config."
+  verify_all
+  if [[ ${#held[@]} -gt 0 ]]; then
+    note "held: ${held[*]}. Answer what they wait for, then: update-fleet.sh --apply --node $NODE --only <app>"
+    finish 2
+  fi
+  for line in "${full[@]}"; do   # a run with --only finishes the update once nothing is left
+    grep -qxF "${line%%|*} $to" "$STATE_HOME/current/done" 2>/dev/null \
+      || { note "still to update here: ${line%%|*}"; mark result partial; exit 0; }
+  done
+  finish 0
+}
+
+finish() {  # finish <code>: a complete update becomes "last", kept for back
+  if [[ "$1" -eq 0 && -d "$STATE_HOME/current" ]]; then
+    rm -rf "$STATE_HOME/last"
+    mv "$STATE_HOME/current" "$STATE_HOME/last"
+  fi
+  if [[ "$1" -eq 0 ]]; then log "$NODE: finished"; mark result 'done'
+  else log "$NODE: finished, with apps held"; mark result held; fi
+  exit "$1"
+}
+
+do_back() {
+  local s line app path copy held=()
+  if [[ -d "$STATE_HOME/current" ]]; then s="$STATE_HOME/current"; else s="$STATE_HOME/last"; fi
+  [[ -f "$s/from" ]] || refuse "no update is recorded here, so there is nothing to go back to."
+  [[ $EUID -ne 0 ]] || refuse "run this as barista, not with sudo."
+  [[ -z "$(git_r status --porcelain)" ]] || refuse "$ROOT has local changes: git -C $ROOT status"
+  log "Back to $(git_r log -1 --format='%h %s' "$(cat "$s/from")")"
+  git_r checkout -q --detach "$(cat "$s/from")"
+  cd "$ROOT/nodes/$NODE"
+  ./render-configs.sh || note "some configs didn't render (above)"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    app="${line%%|*}"
+    copy="$(sed -n "s/^$app //p" "$s/copies" 2>/dev/null | tail -n1)"
+    if [[ -n "$copy" ]]; then
+      # Its database may have been changed for good by the new image; the old image can't be trusted on it.
+      held+=("$app")
+      note "$app: left on the new image. Its database copy is $copy; restoring it is a by-hand step"
+      note "  (recovery/RECOVERY.md). Until then, don't run ./compose.sh $app up: it would start the old image."
+      continue
+    fi
+    path="$(app_path HEAD "$app")"
+    [[ -n "$path" && -n "$(running_images "$path")" ]] || { note "$app isn't running; left alone"; continue; }
+    log "$app"
+    ./compose.sh "$app" up -d --force-recreate --wait --wait-timeout "$WAIT" \
+      || { printf '\nSTOPPED: %s did not come back\n' "$app" >&2; mark result failed; exit 1; }
+  done < "$s/plan"
+  note "firewall rules added by the update stay: sudo ufw status numbered, then sudo ufw delete <n>"
+  mv "$s" "$STATE_HOME/undone-$(date +%s)"
+  log "$NODE is back${held:+, except ${held[*]}}"
+  mark result back
+}
+
+main() {
+  local mode="${1:-}" to=''
+  shift || true
+  ONLY=(); PRUNE=0
+  case "$mode" in
+    plan|apply|setup) to="${1:-}"; shift || true
+      [[ "$to" =~ ^[0-9a-f]{40}$ ]] || refuse "give the full commit to go to."
+      local a
+      for a in "$@"; do
+        if [[ "$a" == --prune-firewall ]]; then PRUNE=1
+        elif [[ "$a" =~ ^[a-z0-9-]+$ ]]; then ONLY+=("$a")
+        else refuse "not an app name: $a"; fi
+      done ;;
+    back) ;;
+    -h|--help|'') sed -n '3,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) refuse "unknown mode: $mode" ;;
+  esac
+  find_node
+  log "$NODE"
+  case "$mode" in
+    plan) do_plan "$to" ;; apply) do_apply "$to" ;; setup) do_setup "$to" ;; back) do_back ;;
+  esac
+}
+
+main "$@"

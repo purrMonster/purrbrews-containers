@@ -18,6 +18,9 @@ service tier, optional apps and prerequisites. No second list of IPs or app orde
 5. Check application functions and alert delivery, record evidence in the runbook,
    and only then proceed to the next host. Never update both DNS servers together.
 
+From the Mac, `scripts/update-fleet.sh` does steps 3 to 5 for every node in one run (a dry run
+unless `--apply`; its header says how). The steps below are the same thing by hand.
+
 ```sh
 # From the repository root; these two commands are read-only.
 python3 scripts/fleet.py validate
