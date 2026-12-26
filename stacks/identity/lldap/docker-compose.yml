@@ -3,7 +3,7 @@
 # Image tag checked 2026-09-15.
 services:
   lldap:
-    image: lldap/lldap:v0.6.3@sha256:2a8454b668c1aba7157e832eab0e242e1e7eb5fb7591d7e7774ba05286511ca8
+    image: lldap/lldap:v0.6.4@sha256:e788c81d3533c9af927d0ec077103f36c298b542223366da965d39ad3af89703
     container_name: lldap
     restart: unless-stopped
     environment:
@@ -13,6 +13,10 @@ services:
       LLDAP_LDAP_BASE_DN: ${LDAP_BASE_DN}
       LLDAP_JWT_SECRET: ${LLDAP_JWT_SECRET}
       LLDAP_KEY_SEED: ${LLDAP_KEY_SEED}
+      # The default became "::" in 0.6.4, and LLDAP stops at once on a kernel
+      # without IPv6 (os error 97). The fleet is IPv4-only.
+      LLDAP_LDAP_HOST: 0.0.0.0
+      LLDAP_HTTP_HOST: 0.0.0.0
       # Only applied when the database is created. Changing it later does
       # nothing: change the admin password in the UI, then update
       # lldap/secrets.env.local and authelia/secrets.env.local to match.

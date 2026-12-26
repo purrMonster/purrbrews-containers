@@ -5,7 +5,7 @@ sign-ins against it; nothing else talks to it directly.
 
 | | |
 |---|---|
-| Image | `lldap/lldap:v0.6.3` |
+| Image | `lldap/lldap:v0.6.4` |
 | URL | `https://lldap.${DOMAIN}` (own login) |
 | Ports | 17170 on 127.0.0.1 only |
 | Data | `/srv/data/lldap` (SQLite) |
