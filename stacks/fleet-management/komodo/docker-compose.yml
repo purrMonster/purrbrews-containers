@@ -17,7 +17,7 @@
 # every Periphery move together.
 services:
   mongo:
-    image: mongo:7.0.48@sha256:884c055bff8b7144ca44830d01826facd3083b33c4dea44b94a1476c62de3c32
+    image: mongo:7.0.50@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208
     container_name: komodo-mongo
     labels:
       komodo.skip:   # keeps Komodo's "stop all containers" away from its own database
