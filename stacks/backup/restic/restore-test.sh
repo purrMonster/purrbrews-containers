@@ -12,8 +12,11 @@
 #
 # What it does:
 #   1. restores the latest `dumps` snapshot (every node's database dumps) and
-#      reads each one back: pg_restore --list for Postgres, a load into an
-#      in-memory SQLite for SQLite, gzip -t for Mongo;
+#      reads each one back: a full restore into a throwaway Postgres (no
+#      network, removed afterwards) for Postgres, a load into an in-memory
+#      SQLite for SQLite, gzip -t for Mongo. A Postgres dump that needs an
+#      extension the stock image lacks (Immich's vectors, pgvector) can only
+#      be listed here; it says so;
 #   2. restores a random sample of files from the chosen host's latest `files`
 #      snapshot and checks each one's size against what the snapshot says.
 #
@@ -60,13 +63,68 @@ else
 fi
 
 SCRATCH="$(mktemp -d /var/tmp/purrbrews-restore-test.XXXXXX)"
-cleanup() { [[ $KEEP -eq 1 ]] && echo "Left in $SCRATCH" || rm -rf "$SCRATCH"; }
+PG_SCRATCH=''
+cleanup() {
+  [[ -z "$PG_SCRATCH" ]] || "${DOCKER[@]}" rm -f "$PG_SCRATCH" >/dev/null 2>&1 || true
+  [[ $KEEP -eq 1 ]] && echo "Left in $SCRATCH" || rm -rf "$SCRATCH"
+}
 trap cleanup EXIT
 failures=0
 pass() { printf '  \033[32mok\033[0m   %s\n' "$*"; }
 flunk() { printf '  \033[31mFAIL\033[0m %s\n' "$*"; failures=$((failures + 1)); }
 
 # ── 1. database dumps ────────────────────────────────────────────────────────
+# One throwaway Postgres for every Postgres dump: no network, trust auth inside
+# the container only, removed on exit. Each dump goes into its own database,
+# and passes when it restores with no error and has at least one table.
+start_scratch_pg() {
+  local out
+  PG_SCRATCH="purrbrews-restore-test-$$"
+  "${DOCKER[@]}" run -d --name "$PG_SCRATCH" --network none \
+    -e POSTGRES_HOST_AUTH_METHOD=trust "$PG_IMAGE" >/dev/null || return 1
+  # The image starts a temporary server to initialise, stops it, logs "init
+  # process complete", then starts the real one: only after that line does
+  # pg_isready mean the server that stays.
+  for _ in $(seq 1 90); do
+    out="$("${DOCKER[@]}" logs "$PG_SCRATCH" 2>&1)" || out=''
+    if [[ "$out" == *"init process complete"* ]] \
+       && "${DOCKER[@]}" exec "$PG_SCRATCH" pg_isready -U postgres -q 2>/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+pg_db=0
+restore_pg() {  # restore_pg <file> <name>
+  local f="$1" name="$2" db err tables rows
+  if [[ -z "$PG_SCRATCH" ]] && ! start_scratch_pg; then
+    flunk "$name: the throwaway Postgres didn't start"; return 0
+  fi
+  pg_db=$((pg_db + 1)); db="restore_$pg_db"
+  err="$SCRATCH/pg_restore.err"
+  "${DOCKER[@]}" exec "$PG_SCRATCH" createdb -U postgres "$db" \
+    || { flunk "$name: couldn't make a database in the throwaway Postgres"; return 0; }
+  if "${DOCKER[@]}" exec -i "$PG_SCRATCH" pg_restore -U postgres -d "$db" \
+       --no-owner --no-privileges --exit-on-error < "$f" >/dev/null 2>"$err"; then
+    read -r tables rows < <("${DOCKER[@]}" exec "$PG_SCRATCH" psql -U postgres -d "$db" -Atq -F ' ' -c \
+      "ANALYZE; SELECT count(*), coalesce(sum(greatest(c.reltuples, 0)), 0)::bigint FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')")
+    if [[ "${tables:-0}" -gt 0 ]]; then
+      pass "$name ($(du -h "$f" | cut -f1), restored: $tables tables, about $rows rows)"
+    else
+      flunk "$name: restored, but there are no tables in it"
+    fi
+  elif grep -qE 'extension "[^"]+" is not available|could not open extension control file' "$err" \
+       && "${DOCKER[@]}" exec -i "$PG_SCRATCH" pg_restore --list < "$f" >/dev/null 2>&1; then
+    pass "$name (pg_restore reads it; a full restore needs its app's own Postgres image for $(grep -oE 'extension "[^"]+"' "$err" | head -n1))"
+  else
+    flunk "$name: doesn't restore: $(grep -m1 -E 'error|ERROR' "$err" || tail -n1 "$err")"
+  fi
+  "${DOCKER[@]}" exec "$PG_SCRATCH" dropdb -U postgres "$db" >/dev/null 2>&1 || true
+}
+
 log "Restoring the latest dumps snapshot ($FROM)"
 "${RESTIC[@]}" restore latest --tag dumps --target "$SCRATCH/dumps" >/dev/null
 use_docker
@@ -75,12 +133,7 @@ while IFS= read -r -d '' f; do
   count=$((count + 1))
   name="${f#"$SCRATCH/dumps"}"
   case "$f" in
-    *.pgdump)
-      if "${DOCKER[@]}" run --rm -i --entrypoint pg_restore "$PG_IMAGE" --list < "$f" >/dev/null 2>&1; then
-        pass "$name ($(du -h "$f" | cut -f1), pg_restore reads it)"
-      else
-        flunk "$name: pg_restore can't read it"
-      fi ;;
+    *.pgdump) restore_pg "$f" "$name" ;;
     *.sql.gz)
       # A full load, not just a gunzip: a dump that doesn't replay is useless.
       if gzip -dc "$f" | sqlite3 -bail ':memory:' >/dev/null 2>&1; then
