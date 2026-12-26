@@ -143,6 +143,20 @@ repo now pins a release (0.12.0 since 2026-10-13). Read the release notes from
 nightly), set `OPENWEBUI_UPGRADE_READY` to the version `compose.sh` names, start
 it, check a login and a chat.
 
+### n8n 2 → 3
+
+One way: there is no going back to 2.x on the same data.
+
+1. On 2.48.4, open *Settings → Migration Report* and fix what it lists.
+2. With n8n stopped, copy `${DATA_DIR}/n8n`. The key it needs is
+   `N8N_ENCRYPTION_KEY`, in the node's secrets.
+3. `./compose.sh n8n up -d`. If it stops with "Both … binaryData and … storage
+   exist", move what's in `binaryData` into `storage` and remove `binaryData`.
+4. Open each active workflow and run it once.
+
+Code steps now stop after 60 seconds (`N8N_RUNNERS_TASK_TIMEOUT` raises it), and
+community nodes that n8n hasn't verified no longer load.
+
 ## Others worth a look before deploying
 
 - Immich 3.2.1 → 3.3.1: server on percolator and ML on roastery together;
