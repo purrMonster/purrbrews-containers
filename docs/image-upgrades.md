@@ -145,8 +145,10 @@ it, check a login and a chat.
 
 ## Others worth a look before deploying
 
-- Immich 3.2.1 → 3.3.1: server on percolator and ML on roastery together;
-  check an upload gets its thumbnails and faces.
+- Immich 3 → 4: server and ML together, both on grinder. The database changes
+  on the first start, so check last night's `immich` dump first. ML downloads
+  new models, so the first search and faces are slow. Phone apps must be v3 or
+  v4. Check that an upload gets its thumbnails and faces.
 - Traefik 3.7.14 has security changes:
   [its migration notes](https://doc.traefik.io/traefik/v3.7/migrate/v3/#v3714).
 - After any change to sieve (Pi-hole, Unbound, Gatus, ntfy, cloudflared): check
