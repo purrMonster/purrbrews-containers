@@ -167,6 +167,8 @@ on `main` and none on this branch; an LLM account also in household got only `ll
 3. grinder: `./render-configs.sh && ./compose.sh opencloud up -d --force-recreate`.
 4. Check: Radicale accepts a household login; the user check script shows no bot in a human group; people sign in as before.
 **How to undo.** Revert, render and recreate Authelia (and OpenCloud). Group changes in LLDAP are kept either way.
+Names for bots not made yet (owner asked Claude to pick, 2026-12-26): `manx` (purrCafe's fleet panel), `ragdoll`
+(the wall screen), `siamese` (pourOver's model account), `korat` (Authelia's directory login, its own PR).
 **Where we stopped / next step.** Owner reviews and merges; then the rollout above. `abyssinian`'s job is to confirm.
 — Claude
 

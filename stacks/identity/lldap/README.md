@@ -65,9 +65,10 @@ it that way). A person in a bot group is denied everywhere too, so keep people o
 | `scottishfold` | Radicale's directory reader | `service_accounts`, `lldap_strict_readonly` | LDAP reads, no Authelia page | Radicale binds as it to check people's passwords |
 | `pixiebob` | OpenCloud GPX bot (n8n, WebDAV) | `service_accounts`, `opencloud_bot_accounts` | `opencloud.${DOMAIN}` | gets OpenCloud's user role from its own group |
 | `sphynx` | persianPerch reading Gatus | `service_accounts`, `perch_api_group` | `gatus-api.${DOMAIN}` | |
-| purrCafe's fleet account (owner names it) | purrCafe's fleet panel reading Gatus | `service_accounts`, `perch_api_group` | `gatus-api.${DOMAIN}` | its own account, not sphynx's |
-| purrCafe's wall account (owner names it) | the wall screen | `service_accounts`, `${CAFE_WALL_GROUP}` | `cafe.${DOMAIN}`; purrCafe keeps it to `/wall` | |
-| pourOver's model account (owner names it) | pourOver calling LiteLLM | `service_accounts`, `llm_api_group` | `llm.${DOMAIN}` | one account per caller |
+| `manx` | purrCafe's fleet panel reading Gatus | `service_accounts`, `perch_api_group` | `gatus-api.${DOMAIN}` | its own account, not sphynx's |
+| `ragdoll` | purrCafe's wall screen | `service_accounts`, `${CAFE_WALL_GROUP}` | `cafe.${DOMAIN}`; purrCafe keeps it to `/wall` | |
+| `siamese` | pourOver calling LiteLLM | `service_accounts`, `llm_api_group` | `llm.${DOMAIN}` | one account per caller |
+| `korat` | Authelia's own directory login (password resets) | `service_accounts`, `lldap_password_manager` | LDAP only, no Authelia page | arrives with the security-review fix; until then Authelia binds as `admin` |
 | `luwak` | luwak, the assistant | `service_accounts` | no Authelia page | luwak's Home Assistant, ntfy, Forgejo and Vikunja access are tokens in those apps |
 | `abyssinian` | to confirm (owner) | `service_accounts`, plus its job's group | that group's host only | also a Home Assistant user of the same name |
 
@@ -75,8 +76,8 @@ Not in LLDAP, and not touched by these rules: Forgejo's `kneader` (meowmery, wri
 vault) and `luwak` (read), ntfy's `gatus`, `netalertx` and luwak's write-only user, the Home
 Assistant users made for luwak and purrCafe, and the backup's SSH accounts.
 
-**Adding a bot:** create the user in the LLDAP UI (a cat-breed name the owner picks, a long
-random password), add it to `service_accounts` and its job's group, give it an avatar
+**Adding a bot:** create the user in the LLDAP UI (the name in the table above, or a new
+cat-breed name the owner picks; a long random password), add it to `service_accounts` and its job's group, give it an avatar
 (below), and add its row here. A job with no group yet needs one, an allow rule for its host
 above the bots' deny in Authelia's template, its group in that deny's list, and the test's
 `BOT_HOSTS`.
