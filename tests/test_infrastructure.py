@@ -755,7 +755,7 @@ class Secrets(unittest.TestCase):
         root, directory = self.generate('percolator')
         authelia = (app('authelia', root) / 'secrets.env.local').read_text()
         self.assertRegex(authelia, r'(?m)^AUTHELIA_SESSION_SECRET=[0-9a-f]{64}$')
-        self.assertRegex(authelia, r"(?m)^VAULTWARDEN_OIDC_CLIENT_SECRET_HASH='\$pbkdf2")
+        self.assertRegex(authelia, r"(?m)^IMMICH_OIDC_CLIENT_SECRET_HASH='\$pbkdf2")
         self.assertRegex(authelia, r"(?m)^AUTHELIA_OIDC_JWK_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----\\n")
         lldap = (app('lldap', root) / 'secrets.env.local').read_text()
         password = re.search(r'^LLDAP_ADMIN_PASSWORD=(.*)$', lldap, re.M).group(1)

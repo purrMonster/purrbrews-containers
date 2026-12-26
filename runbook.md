@@ -144,6 +144,61 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-26 — Vaultwarden off Authelia: its own login, and no more logouts
+
+**What.** Vaultwarden signs in with email and master password again (`SSO_ENABLED`, `SSO_ONLY` and the other
+`SSO_*` settings removed). `/admin` loses Authelia's ForwardAuth and gets a Traefik router that answers 403 to
+anything carrying `Cf-Connecting-Ip`, i.e. anything that came through the Cloudflare tunnel; on the LAN and
+tailnet it is Vaultwarden's own admin password, as before Authelia. Authelia loses the `vaultwarden` OIDC client
+and the two `vault.` access rules; `VAULTWARDEN_OIDC_CLIENT_SECRET` and its hash leave both `secrets.conf`
+files. Gatus's `vaultwarden admin` check moves from `behind-sso` to `own-login`. Nothing on a node changed.
+
+**Why.**
+- The owner's ask (2026-12-26): the vault holds the Authelia password, so the vault behind Authelia was circular.
+- The logouts on the phone and the Chrome extension, with the vault timeout on *Never*. The main route never had
+  ForwardAuth, so it wasn't Authelia's cookie. Vaultwarden's SSO docs say that, with SSO on, a session lives only
+  as long as the provider's refresh token, unless `SSO_AUTH_ONLY_NOT_SESSION` is set. Authelia's
+  `identity_providers.oidc` has no `lifespans` here, so its refresh token lasts its default 1h30m: any client
+  idle longer than that fails its next refresh and is signed out. The vault timeout only decides locking.
+  **Confirmed in percolator's logs (owner's output, 2026-12-26 12:45 IST):** a refresh at 17:57:26 IST on
+  2026-12-24 succeeded; the next, at 19:50:49, got `invalid_grant` from Authelia ("Refresh Token expired at
+  13:57:26 UTC", 90 minutes after the last one) and Vaultwarden answered 400, signing the client out. The node
+  runs 1.37.5, so PR 154's 1.38.0 isn't deployed and isn't the cause. No `sso_` overrides in `config.json`.
+
+**Evidence.** `python -m pytest tests` as a non-root user: 126 passed, 7 skipped (they need root, restic or
+rsync). Read the rendered labels and template by eye. Not run in a real Traefik.
+
+**Checks for the owner on percolator (read-only):**
+
+```bash
+sudo docker inspect -f '{{.Config.Image}}' vaultwarden
+sudo docker logs --since 48h vaultwarden 2>&1 | grep -iE 'sso|refresh|token|expired|invalid' | tail -30
+sudo docker logs --since 48h authelia 2>&1 | grep -iE 'refresh|vaultwarden' | tail -20
+sudo sh -c 'test -f /srv/data/vaultwarden/config.json && grep -oE "\"sso[a-z_]*\": *[^,}]*" /srv/data/vaultwarden/config.json || echo "no admin overrides"'
+```
+
+Refresh errors in either log around the times of the logouts confirm the cause. Any `sso_` key in `config.json`
+would override this change and has to go. (Run on 2026-12-26: both confirmed it, and there were no overrides.)
+
+**Deploying.** Everyone must know their vault email and master password first (they type the master password
+today, after Authelia). This pins 1.38.0 from PR 154, which upgrades the database one way: a working percolator
+backup comes first, as for PR 154. Then on percolator: pull, `./compose.sh vaultwarden up -d`, then
+`./render-configs.sh` and `./compose.sh authelia up -d --force-recreate`. Each client is signed out once and signs in with email and master password.
+Then turn on each account's own two-step login (*Settings → Security → Two-step login*), since Authelia's
+password no longer stands in front.
+
+**Not checked.** The 403 for tunnel requests depends on Cloudflare sending `Cf-Connecting-Ip` through the tunnel
+(it does by Cloudflare's docs; the README's checklist has the phone-on-mobile-data test). CrowdSec has no
+Vaultwarden scenario, so failed vault logins aren't banned beyond Vaultwarden's own rate limit.
+
+**How to undo.** Revert this commit, `./compose.sh vaultwarden up -d`, then render and recreate Authelia as above. The
+secrets regenerate on the next `setup-secrets.sh` (a new OIDC secret, which is fine).
+
+**Where we stopped / next step.** The owner runs the read-only checks, merges, and deploys after the percolator
+backup works.
+
+— Claude
+
 ## 2026-12-25 — meowGram to 3.0.0
 
 **What.** The server and web images go from 2.0.0 to 3.0.0, together. Photos and alerts stay switched off
