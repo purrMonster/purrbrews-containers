@@ -144,6 +144,32 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-27 — verify-fleet: no more false failures for pinned images and harmless commits
+
+**What.** `scripts/verify-node.sh` compares a running container with a pin that has a digest by content: the
+container's image ID against the pin's, then the digests the image was pulled as. It fails only when the image
+really differs, and then shows both digests (12 characters). A node on another commit than the target no longer
+judges itself; it reports its commit and `scripts/verify-fleet.sh` decides on the Mac, which has both commits:
+PASS when the newer commits only touch Markdown, `docs/`, `tests/`, `.github/` or the verify scripts; FAIL when
+they touch `stacks/`, the node's own `nodes/<node>/` or `scripts/update-node.sh`; WARN for anything else.
+The old-firewall-rules check is judged at the node's own commit when it hasn't fetched the target, and says so.
+**Why.** The owner's first real run (2026-12-27 12:23 IST, against d3a6d25) had 50 failures, all false: every
+app read "runs repo:tag but git pins repo:tag@sha256:…" because `docker ps` names an image by its tag even when
+the container was made from the digest; every node was on e152941, which differs from d3a6d25 only by PR 195
+(`scripts/verify-fleet.sh`). The nodes hadn't fetched d3a6d25, so the old-rules check never ran either (no
+"old rules" line in that log).
+**Evidence.** New tests in `tests/test_verify.py` (pinned digest shown as a tag passes; another image under
+the same tag fails with both digests; harmless, node-used and other commits; an unknown or diverged commit
+fails; old rules judged at the node's own commit). They fail on `main`. `bash -n` and shellcheck on both
+scripts; the fleet suite passes.
+**Not checked.** A real node: the next run on the Mac is the check.
+**How to undo.** Revert the commit; both scripts are read-only and run from the Mac's checkout.
+**Found, not changed here.** sieve's voice rules from 192.168.1.13 are leftovers from before Home Assistant
+moved to cellar (2026-11-22; Backlog: "delete the three from 192.168.1.13"). `--prune-firewall` keeps them
+because it matches rules by label, and the label didn't change when the source did. Separate PR.
+**Where we stopped / next step.** Owner reviews and merges, pulls on the Mac, runs `bash scripts/verify-fleet.sh`.
+— Claude
+
 ## 2026-12-26 — Bots: one group per job, denied everywhere else
 
 **What.** Authelia's template now lets each bot group open its one host and then denies every bot group
