@@ -20,6 +20,8 @@ service tier, optional apps and prerequisites. No second list of IPs or app orde
 
 From the Mac, `scripts/update-fleet.sh` does steps 3 to 5 for every node in one run (a dry run
 unless `--apply`; its header says how). The steps below are the same thing by hand.
+Afterwards `scripts/verify-fleet.sh` checks every node without changing anything and opens a status
+page with a pass or fail for each app.
 
 ```sh
 # From the repository root; these two commands are read-only.
