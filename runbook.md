@@ -144,6 +144,43 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-27 — Paperless and Immich: their OIDC secret made next to Authelia's hash, carried to grinder
+
+**What.** Paperless's and Immich's OIDC client secrets are now made on percolator in
+`authelia/secrets.conf`, next to their hashes, and grinder takes them with
+`from percolator authelia <KEY>`, carried by `scripts/update-fleet.sh` like Komodo's. `_lib/secrets.sh`
+now remakes a hash whenever the value it hashes was made or changed in the same setup run. A test refuses
+`hash ... <app>:<KEY>` for an app that doesn't run on the hashing app's node.
+**Why.** Paperless's Authelia login ended at the callback with "An error occurred while attempting to login
+via your social network account" (owner, 2026-12-27). `hash pbkdf2 paperless:PAPERLESS_OIDC_CLIENT_SECRET`
+made setup on percolator run Paperless's `secrets.conf` there, so percolator hashed a random value of its own
+while grinder made a different one. Immich had the same shape. The apps on percolator (Mealie, Vikunja, Actual
+Budget, FreshRSS) and Komodo were right.
+**Existing installs, no copying.** On the first update, percolator's setup makes the two new plaintexts in
+authelia's file; their hashes already exist, but the value is new in that run, so they're remade, and Authelia is
+recreated (its `secrets.conf` changed). At the end of the run, update-fleet.sh carries both values to grinder
+(they differ from grinder's old ones) and restarts Paperless and Immich. If the hash can't be made (Docker down),
+it becomes `REPLACE_ME`, the renderer keeps Authelia's current config, and the next run makes it.
+**OIDC clients** (the table in `stacks/identity/authelia/README.md` has them all): Mealie, Vikunja, Actual
+Budget, FreshRSS (percolator, app's own value): fine. Komodo (cellar, carried): fine. Home Assistant (cellar):
+both halves on percolator, the plaintext copied by hand into its `secrets.yaml`: consistent. Paperless, Immich
+(grinder): fixed here. OpenCloud's four, Open WebUI, meowGram: public clients, no secret.
+**By hand, once.** Immich keeps the secret in *Administration → Settings → Authentication Settings → OAuth*, not
+its environment: after the carry, paste grinder's new `IMMICH_OIDC_CLIENT_SECRET` there (README, "First run").
+**Evidence.** Fleet tests as a normal user: 180 passed, 8 skipped (root-only); as root: 146 passed, 42 skipped.
+`shellcheck --severity=warning` clean. The new tests (a fake `docker` whose digest names the value it hashed)
+fail on `main`: every OIDC hash on percolator is of the value its app gets, a stale hash from before is remade
+once and nothing else changes, a hash that can't be made is left for the next run.
+**Not checked.** Nothing ran on a node. The real Authelia image's hash, the carry over SSH and Paperless's
+restart are covered by tests with stand-ins only.
+**How to undo.** Revert the commit. Grinder keeps the carried values (`secrets.env.local.before-relay` holds the
+old ones); percolator's authelia file keeps the new plaintexts, unused. Both logins stay broken as before.
+**Leftovers (owner's call).** percolator has `stacks/apps/paperless/secrets.env.local` and
+`stacks/apps/immich/secrets.env.local` from the old pattern. Nothing reads them now; they can be deleted.
+**Where we stopped / next step.** Owner reviews and merges, then `./update-fleet.sh` (dry run), `--apply`, and
+the Immich paste. Until then, Paperless's break-glass `admin` login works.
+— Claude
+
 ## 2026-12-26 — Bots: one group per job, denied everywhere else
 
 **What.** Authelia's template now lets each bot group open its one host and then denies every bot group

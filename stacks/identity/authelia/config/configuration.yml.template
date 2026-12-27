@@ -306,6 +306,9 @@ identity_providers:
 
       - client_id: 'immich'
         client_name: 'Immich'
+        # On grinder, like Komodo on cellar: both halves of the secret are in
+        # authelia/secrets.conf, and scripts/update-fleet.sh carries the
+        # plaintext to grinder (stacks/apps/immich/secrets.conf).
         client_secret: '${IMMICH_OIDC_CLIENT_SECRET_HASH}'
         public: false
         authorization_policy: 'household'
@@ -324,6 +327,8 @@ identity_providers:
 
       - client_id: 'paperless'
         client_name: 'Paperless'
+        # On grinder: both halves in authelia/secrets.conf, the plaintext
+        # carried to grinder by scripts/update-fleet.sh, like Immich's.
         client_secret: '${PAPERLESS_OIDC_CLIENT_SECRET_HASH}'
         public: false
         authorization_policy: 'household'
@@ -427,8 +432,8 @@ identity_providers:
       - client_id: 'komodo'
         client_name: 'Komodo'
         # On cellar, like Home Assistant: both halves of the secret are in
-        # authelia/secrets.conf and the plaintext is pasted on cellar
-        # (stacks/fleet-management/komodo/secrets.conf). Shape from
+        # authelia/secrets.conf and scripts/update-fleet.sh carries the
+        # plaintext to cellar (stacks/fleet-management/komodo/secrets.conf). Shape from
         # Authelia's Komodo guide; registration is off in Komodo, so only an
         # account that linked this login gets in.
         client_secret: '${KOMODO_OIDC_CLIENT_SECRET_HASH}'
