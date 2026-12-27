@@ -10,7 +10,7 @@
 #   update-node.sh setup <commit>            check out <commit> and run ./setup-secrets.sh, for settings
 #                                            that have to be typed or pasted (needs a terminal)
 #   update-node.sh back                      the apps this update changed, back on the commit before it
-#   update-node.sh relay-list | relay-get <app> <KEY> | relay-set <app> <KEY>
+#   update-node.sh relay-list [<commit>] | relay-get <app> <KEY> | relay-set <app> <KEY>
 #                                            values made on another node (see "values made on one node")
 # apply also takes --prune-firewall (below) and --during-backups: a one-off override of the backup
 # window that waits for a running nightly backup and pauses this node's backup timers meanwhile.
@@ -18,7 +18,7 @@
 # An app is updated when it runs here already and the commit changes its files (anything but docs,
 # backup and firewall lists) or pins an image it doesn't run. Nothing that isn't running is started.
 # Apply, in this order, stopping at the first failure:
-#   1. checks: not root, no local changes, <commit> on main and newer, not in the backup window
+#   1. checks: not root, no edits to files in git (stray files are named and left), <commit> on main and newer, not in the backup window
 #   2. checks out <commit>; runs <app>/update-prepare.sh where an app has one, which does by script
 #      what a hand used to (Authelia: korat and the bot groups in LLDAP; Open WebUI: its gate); then
 #      asks each app before anything else: <app>/update-check.sh if it has
@@ -56,16 +56,41 @@ export PURRBREWS_KEEP_IMAGES=1
 
 log()  { printf '\n\033[1;36m==>\033[0m %s\n' "$*"; }
 note() { printf '  %s\n' "$*"; }
-mark() { printf '@@%s\n' "$*"; }
+mark() { [[ "$*" != result\ * ]] || RESULT_MARKED=1; printf '@@%s\n' "$*"; }
 refuse() { printf '\nREFUSED: %s\n' "$*" >&2; mark result refused; exit 3; }
 stop() {   # stop <what failed> [how to look]
   printf '\nSTOPPED: %s\n' "$1" >&2
   [[ -z "${2:-}" ]] || printf '  look: %s\n' "$2" >&2
-  printf '  The apps before it are updated; nothing after it ran.\n' >&2
+  if [[ -s "$STATE_HOME/current/done" ]]; then
+    printf '  The apps before it are updated; nothing after it ran.\n' >&2
+  else
+    printf '  Nothing was restarted on this node in this run.\n' >&2
+  fi
   printf '  Fix it and run the update again (it carries on), or go back: update-fleet.sh --back --node %s\n' "$NODE" >&2
   mark result failed
   exit 1
 }
+
+# Every way out says why and puts paused backup timers back: a failed command names its line, and
+# the end of the run (or a hangup, Ctrl-C or kill) starts the timers again before it exits.
+RESULT_MARKED=0; STOPPED_TIMERS=''
+on_err() {  # on_err <line> <command>
+  [[ $BASH_SUBSHELL -eq 0 ]] || return 0
+  printf '\nSTOPPED: line %s of update-node.sh failed: %s\n' "$1" "$2" >&2
+}
+on_exit() {
+  local code=$?
+  restart_backups
+  if [[ $code -ne 0 && $RESULT_MARKED -eq 0 ]]; then
+    printf 'STOPPED: update-node.sh ended (exit %s) before saying why; see the line above.\n' "$code" >&2
+    mark result failed
+  fi
+}
+trap 'on_err "$LINENO" "$BASH_COMMAND"' ERR
+trap on_exit EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 git_r() { git -C "$ROOT" "$@"; }
 
@@ -313,7 +338,7 @@ rendered_hashes() {  # every rendered config of this node's apps, with its check
     path="$(app_path HEAD "$app")"
     [[ -n "$path" && -d "$ROOT/$path" ]] || continue
     find "$ROOT/$path" -name '*.template' -type f | sort | while IFS= read -r t; do
-      [[ -f "${t%.template}" ]] && printf '%s %s\n' "$app" "$(sha256sum < "${t%.template}" | cut -c1-64)"
+      if [[ -f "${t%.template}" ]]; then printf '%s %s\n' "$app" "$(sha256sum < "${t%.template}" | cut -c1-64)"; fi
     done
   done < <(apps_at HEAD)
   return 0
@@ -327,10 +352,31 @@ begin_state() {  # begin_state <to>: remembers the commit this update started fr
   printf '%s\n' "$1" > "$s/to"
 }
 
+# clean_tree <commit> [plan]: an edit to a file git tracks stops the update, because the checkout would
+# lose it. A file git doesn't know about (a key copied to the wrong folder, say) is left where it is and
+# named, unless <commit> has something at that path, which the checkout would trip over. With plan,
+# says what --apply would do instead of refusing.
+clean_tree() {
+  local to="$1" how="${2:-}" path stray=() blocking=''
+  [[ -z "$(git_r status --porcelain --untracked-files=no)" ]] \
+    || blocking="$ROOT has local changes to files in git: git -C $ROOT status"
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    if git_r cat-file -e "$to:${path%/}" 2>/dev/null; then
+      [[ -n "$blocking" ]] || blocking="$path isn't in git here, but $to has something at that path; move it out of $ROOT first"
+    else
+      stray+=("$path")
+    fi
+  done < <(git_r ls-files --others --exclude-standard --directory)
+  (( ${#stray[@]} == 0 )) || note "not part of the repo, left where they are: ${stray[*]}"
+  [[ -n "$blocking" ]] || return 0
+  if [[ "$how" == plan ]]; then note "--apply will stop here: $blocking"; mark "dirty"; else refuse "$blocking"; fi
+}
+
 guards() {  # guards <to>
   [[ $EUID -ne 0 ]] || refuse "run this as barista, not with sudo."
   [[ -d "$ROOT/.git" ]] || refuse "$ROOT isn't a checkout."
-  [[ -z "$(git_r status --porcelain)" ]] || refuse "$ROOT has local changes: git -C $ROOT status"
+  clean_tree "$1"
   git_r merge-base --is-ancestor "$1" origin/main || refuse "$1 isn't on main, so it wasn't merged."
   local hour
   hour="$(TZ=Asia/Kolkata date +%-H)"
@@ -356,7 +402,6 @@ hold_backups() {
     sudo systemctl stop "$t" || refuse "couldn't pause $t, so nothing was changed."
     note "paused $t for the update"
   done
-  trap 'restart_backups' EXIT
 }
 
 restart_backups() {
@@ -451,6 +496,15 @@ verify_all() {  # update-verify.sh of every running app that has one
   done < <(apps_at HEAD)
 }
 
+# optional_db_only <app>: every database its backup file dumps is marked optional (one the app only
+# creates once it's set up, like FreshRSS before its first user)
+optional_db_only() {
+  local path lines
+  path="$(app_path HEAD "$1")"
+  lines="$(git_r show "HEAD:$path/backup" 2>/dev/null | grep -E '^[[:space:]]*(pg|mongo|sqlite)[[:space:]]' || true)"
+  [[ -n "$lines" ]] && ! grep -qvE '[[:space:]]optional[[:space:]]*$' <<< "$lines"
+}
+
 dump_first() {  # dump_first <app...>: a fresh, read-back dump of each, copied out of the dump store
   local stamp marker dumps app fresh
   stamp="$(date +%Y%m%d-%H%M%S)"
@@ -460,6 +514,11 @@ dump_first() {  # dump_first <app...>: a fresh, read-back dump of each, copied o
   sudo "$ROOT/nodes/$NODE/backup.sh" dump || note "the dump reported a problem (above); checking the apps that change"
   for app in "$@"; do
     fresh="$(sudo find "$dumps/$NODE/$app" -maxdepth 1 -type f -newer "$marker" 2>/dev/null | head -n1 || true)"
+    if [[ -z "$fresh" ]] && optional_db_only "$app" \
+       && [[ -z "$(sudo find "$dumps/$NODE/$app" -type f 2>/dev/null | head -n1 || true)" ]]; then
+      note "$app: no database yet (its backup file marks it optional and it was never dumped), so nothing to lose"
+      continue
+    fi
     if [[ -z "$fresh" ]]; then rm -f "$marker"; git_r checkout -q --detach "$FROM_HEAD"; stop "no fresh dump of $app, so nothing was updated." "sudo ./backup.sh dump"; fi
     sudo install -d -m 700 "$COPIES/$stamp"
     sudo cp -a "$dumps/$NODE/$app" "$COPIES/$stamp/"
@@ -474,6 +533,7 @@ do_plan() {
   local to="$1" from
   from="$(cat "$STATE_HOME/current/from" 2>/dev/null || git_r rev-parse HEAD)"
   git_r merge-base --is-ancestor "$from" "$to" || refuse "this node is on a commit that $to doesn't contain."
+  clean_tree "$to" plan
   build_plan "$from" "$to"
   only_filter
   show_plan "$from" "$to"
@@ -540,15 +600,25 @@ do_apply() {
     [[ ${#held[@]} -eq 0 ]] || note "held: ${held[*]}"
   fi
 
+  # By the pins in git, not through compose: compose would first need every setting in the compose file,
+  # and a value this node makes for itself (sieve's Gatus token) only exists after the settings step.
   log "Pulling images, before anything restarts"
+  local img pinned
   for line in "${PLAN[@]}"; do
     app="${line%%|*}"
     [[ " ${held[*]} " != *" $app "* ]] || continue
-    if ! ./compose.sh "$app" pull -q; then
-      git_r checkout -q --detach "$FROM_HEAD"
-      stop "couldn't download $app's images, so nothing restarted and the checkout is back." \
-           "for 'unauthorized': sudo docker login ghcr.io -u purrMonster (a read:packages token)"
+    pinned="$(pinned_images "$to" "$(app_path "$to" "$app")")"
+    if [[ -z "$pinned" ]]; then
+      note "$app: no pinned image to pull"
+      continue
     fi
+    while IFS= read -r img; do
+      if ! sudo docker pull -q "$img" > /dev/null; then
+        git_r checkout -q --detach "$FROM_HEAD"
+        stop "couldn't download $app's image ${img%@*}, so nothing restarted and the checkout is back." \
+             "for 'unauthorized': sudo docker login ghcr.io -u purrMonster (a read:packages token)"
+      fi
+    done <<< "$pinned"
   done
 
   local d keep=()
@@ -623,7 +693,7 @@ do_back() {
   if [[ -d "$STATE_HOME/current" ]]; then s="$STATE_HOME/current"; else s="$STATE_HOME/last"; fi
   [[ -f "$s/from" ]] || refuse "no update is recorded here, so there is nothing to go back to."
   [[ $EUID -ne 0 ]] || refuse "run this as barista, not with sudo."
-  [[ -z "$(git_r status --porcelain)" ]] || refuse "$ROOT has local changes: git -C $ROOT status"
+  clean_tree "$(cat "$s/from")"
   log "Back to $(git_r log -1 --format='%h %s' "$(cat "$s/from")")"
   git_r checkout -q --detach "$(cat "$s/from")"
   cd "$ROOT/nodes/$NODE"
@@ -671,19 +741,35 @@ node_names() {  # this node's APPS and TOOLS, one per line
   )
 }
 
+# relay_list [commit]: the values this node takes from others. With a commit, as that commit asks
+# (the dry run, before the checkout moves there); without, as the checkout asks.
 do_relay_list() {
-  local name dir spec key kind node app src
+  local at="${1:-}" name dir spec key kind node app src
   while IFS= read -r name; do
-    dir="$(dir_of "$name")"
+    if [[ -n "$at" ]]; then
+      dir="$(git_r ls-tree -d --name-only "$at" -- stacks/ | while read -r g; do
+        git_r cat-file -e "$at:$g/$name" 2>/dev/null && { printf '%s' "$g/$name"; break; }; done)"
+    else
+      dir="$(dir_of "$name")"
+    fi
     [[ -n "$dir" ]] || continue
-    for spec in "$ROOT/$dir"/secrets*.conf; do
-      [[ -f "$spec" ]] || continue
+    while IFS= read -r spec; do
       while read -r key kind node app src _; do
         [[ "$kind" == from && -n "$src" ]] && mark "relay $name $key $node $app $src"
-      done < "$spec"
-    done
-  done < <(node_names)
+      done < <(if [[ -n "$at" ]]; then git_r show "$at:$spec"; else cat "$ROOT/$spec"; fi)
+    done < <(if [[ -n "$at" ]]; then git_r ls-tree --name-only "$at" -- "$dir/" | grep '/secrets[^/]*\.conf$' || true
+             else cd "$ROOT" && for f in "$dir"/secrets*.conf; do [[ -f "$f" ]] && printf '%s\n' "$f"; done; fi)
+  done < <(if [[ -n "$at" ]]; then node_names_at "$at"; else node_names; fi)
   mark result listed
+}
+
+node_names_at() {  # node_names_at <commit>: this node's APPS and TOOLS at that commit
+  (
+    APPS=(); TOOLS=()
+    # shellcheck source=/dev/null
+    source <(git_r show "$1:nodes/$NODE/node.conf")
+    printf '%s\n' "${APPS[@]}" "${TOOLS[@]}"
+  )
 }
 
 do_relay_get() {
@@ -733,7 +819,8 @@ main() {
         else refuse "not an app name: $a"; fi
       done ;;
     back) ;;
-    relay-list) ;;
+    relay-list) to="${1:-}"
+      [[ -z "$to" || "$to" =~ ^[0-9a-f]{40}$ ]] || refuse "give the full commit to list at." ;;
     relay-get|relay-set) [[ "${1:-}" =~ ^[a-z0-9-]+$ && "${2:-}" =~ ^[A-Z_][A-Z0-9_]*$ ]] || refuse "usage: $mode <app> <KEY>"
       RELAY_APP="$1"; RELAY_KEY="$2" ;;
     -h|--help|'') sed -n '3,47p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -743,7 +830,7 @@ main() {
   log "$NODE"
   case "$mode" in
     plan) do_plan "$to" ;; apply) do_apply "$to" ;; setup) do_setup "$to" ;; back) do_back ;;
-    relay-list) do_relay_list ;; relay-get) do_relay_get ;; relay-set) do_relay_set ;;
+    relay-list) do_relay_list "$to" ;; relay-get) do_relay_get ;; relay-set) do_relay_set ;;
   esac
 }
 

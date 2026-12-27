@@ -112,6 +112,7 @@ git -C "$r" merge-base --is-ancestor "$sha" origin/main 2>/dev/null || git -C "$
 git -C "$r" show "$sha:scripts/update-node.sh" > "$d/update-node.sh" 2>/dev/null \
   || { echo "$sha has no scripts/update-node.sh; merge its pull request first"; echo '@@result refused'; exit 3; }
 case "$mode" in
+  relay-list) bash "$d/update-node.sh" relay-list "$sha" < /dev/null ;;
   back|relay-*) PURRBREWS_RELAY_VALUE="$PURRBREWS_RELAY_VALUE" bash "$d/update-node.sh" "$mode" "$@" < /dev/null ;;
   *) bash "$d/update-node.sh" "$mode" "$sha" "$@" < /dev/null ;;
 esac
@@ -156,7 +157,9 @@ relay_pass() {
       case " $UP " in *" $snode=$shost "*) ;; *) echo "  $node $app $key: $snode isn't reachable, left as it is"; continue ;; esac
       want="$(run_quiet "$shost" '' relay-get "$sapp" "$skey" | sed -n 's/^@@value //p')"
       have="$(run_quiet "$host" '' relay-get "$app" "$key" | sed -n 's/^@@value //p')"
-      if [ -z "$want" ] || [ "$want" = "-" ]; then
+      if { [ -z "$want" ] || [ "$want" = "-" ]; } && [ "$how" = plan ]; then
+        echo "  $node $app $key: $snode makes it during the update ($sapp $skey), then it's carried over"
+      elif [ -z "$want" ] || [ "$want" = "-" ]; then
         echo "  $node $app $key: $snode hasn't made it yet ($sapp $skey); it's carried on the next run"
       elif [ "$want" = "$have" ]; then
         echo "  $node $app $key: already the same as on $snode"
@@ -174,6 +177,18 @@ relay_pass() {
 $(run_quiet "$host" '' relay-list)
 EOF_RELAY
   done
+}
+
+# timers_back <node> <host>: after a run that ended without a word, is the nightly backup timer on?
+# Read-only; prints the command to start it if it isn't.
+timers_back() {
+  local state
+  state="$(ssh $SSH_OPTS "$SSH_USER@$2" "systemctl is-active 'purrbrews-backup@$1.timer'" < /dev/null 2>/dev/null | tail -n1)"
+  case "$state" in
+    active) echo "  $1's backup timer is on." ;;
+    '') echo "  couldn't check $1's backup timer: ssh $SSH_USER@$2 systemctl is-active purrbrews-backup@$1.timer" ;;
+    *) echo "  $1's backup timer is $state. Start it: ssh -t $SSH_USER@$2 sudo systemctl start purrbrews-backup@$1.timer" ;;
+  esac
 }
 
 result_of() { sed -n 's/^@@result //p' "$TMP/$1.out" | tail -n1 | tr -d '\r'; }
@@ -212,6 +227,13 @@ pause_for_held() {
       *) echo "left for later: $apps"; return 0 ;;
     esac
   done
+}
+
+# rerun_line: this run as an --apply, with every flag it was given, so a rerun after 01:00 still
+# carries --during-backups and a pruning run still prunes
+rerun_line() {
+  printf '%s --apply%s%s%s%s --to %s' "$0" "${PRUNE:+ $PRUNE}" "${DURING:+ $DURING}" \
+    "${ONLY_NODE:+ --node $ONLY_NODE}" "${ONLY_APPS:+ --only $(printf '%s' "$ONLY_APPS" | tr ' ' ',')}" "${REF:-$TO}"
 }
 
 # ── start ───────────────────────────────────────────────────────────────────
@@ -262,7 +284,7 @@ if [ $APPLY -eq 0 ]; then
   relay_pass plan
   echo
   echo "Dry run done; nothing changed. To update, the same command with --apply:"
-  echo "  $0 --apply${DURING:+ $DURING}${ONLY_NODE:+ --node $ONLY_NODE}${ONLY_APPS:+ --only $(echo $ONLY_APPS | tr ' ' ',')} --to ${REF:-$TO}"
+  echo "  $(rerun_line)"
   exit 0
 fi
 
@@ -283,8 +305,12 @@ for pair in $UP; do
     held) HELD="$HELD $node:$(held_of "$node" | tr ' ' ',')" ;;
     *)
       echo
+      if [ -z "$(result_of "$node")" ]; then
+        echo "$node sent back no result, so the connection probably dropped mid-run."
+        timers_back "$node" "$host"
+      fi
       echo "STOPPED on $node. The nodes after it weren't touched."
-      echo "  carry on after fixing it:  $0 --apply --to $TO"
+      echo "  carry on after fixing it:  $(rerun_line)"
       echo "  or put $node back:         $0 --back --node $node"
       echo "  log: $LOG"
       exit 1 ;;
