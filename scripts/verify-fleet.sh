@@ -13,6 +13,7 @@
 # stopped by hand is skipped, not failed), the backup timers and the last nightly run, fresh database
 # dumps, ufw and rules no app asks for, and settings a node sets differently from fleet.env. From the
 # Mac it then opens every Traefik route of a running app: an answer, or a redirect to sign-in, passes.
+# A node on an older commit passes when the newer commits change nothing it runs (commit_check below).
 #
 # Writes ~/Library/Logs/purrbrews/verify-<time>.html and .log (no secrets) and opens the page.
 # Exit: 0 nothing failed (warnings allowed), 1 something failed, 2 no node answered.
@@ -50,6 +51,48 @@ else
   git -C "$HERE/.." fetch -q origin main 2>/dev/null || true
   TO="$(git -C "$HERE/.." rev-parse origin/main 2>/dev/null)" || die "couldn't read origin/main here"
 fi
+
+# commit_check <node> <commit>: the line for a node on another commit than $TO, judged here because the
+# node may not have fetched $TO yet. Every node runs what is under stacks/, its own nodes/<node>/ and
+# scripts/update-node.sh, so a change there means it is really behind: FAIL. Markdown, docs/, tests/,
+# .github/ and the verify scripts (verify-node.sh is streamed from this Mac, never run from the node's
+# checkout) change nothing a node runs: PASS, with a note. Anything else (the Mac's own scripts,
+# fleet.json, another node's folder): WARN, since update-fleet.sh would still move the node.
+commit_check() {
+  local node="$1" at="$2" s t files f uses='' other='' n
+  s="$(printf '%s' "$at" | cut -c1-7)"; t="$(printf '%s' "$TO" | cut -c1-7)"
+  if ! git -C "$HERE/.." cat-file -e "$at^{commit}" 2>/dev/null; then
+    printf '%s|node|commit|FAIL|on %s, which this checkout does not have (git fetch, or it is not on GitHub)\n' "$node" "$s"
+    return
+  fi
+  if ! git -C "$HERE/.." merge-base --is-ancestor "$at" "$TO" 2>/dev/null; then
+    printf '%s|node|commit|FAIL|on %s, which %s does not contain: the node is ahead of it or on another branch\n' "$node" "$s" "$t"
+    return
+  fi
+  files="$(git -C "$HERE/.." diff --name-only "$at" "$TO" 2>/dev/null)"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case "$f" in
+      *.md|docs/*|tests/*|.github/*|scripts/verify-fleet.sh|scripts/verify-node.sh) ;;
+      stacks/*|"nodes/$node/"*|scripts/update-node.sh) uses="$uses $f" ;;
+      *) other="$other $f" ;;
+    esac
+  done <<EOF_FILES
+$files
+EOF_FILES
+  n="$(git -C "$HERE/.." rev-list --count "$at..$TO" 2>/dev/null)"
+  if [ -n "$uses" ]; then
+    printf '%s|node|commit|FAIL|on %s, not %s, which changes what this node runs (%s): update-fleet.sh has not finished here\n' \
+      "$node" "$s" "$t" "$(few $uses)"
+  elif [ -n "$other" ]; then
+    printf '%s|node|commit|WARN|on %s, %s commit(s) behind %s, which change nothing under stacks/ or this node'"'"'s folder (%s): update-fleet.sh brings it up to date\n' \
+      "$node" "$s" "$n" "$t" "$(few $other)"
+  else
+    printf '%s|node|commit|PASS|on %s; %s is %s commit(s) ahead, only in files no node runs (%s)\n' \
+      "$node" "$s" "$t" "$n" "$(few $files)"
+  fi
+}
+few() { if [ $# -gt 3 ]; then printf '%s %s %s and %s more' "$1" "$2" "$3" "$(($# - 3))"; else printf '%s' "$*"; fi; }
 
 mkdir -p "$LOG_DIR" || die "can't make $LOG_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -99,6 +142,8 @@ for pair in $NODES; do
     printf '%s|node|report|FAIL|no report came back from %s\n' "$node" "$host" >> "$TMP/results"
     continue
   fi
+  behind="$(sed -n 's/^@@behind|//p' "$TMP/$node.raw" | head -n1)"
+  [ -z "$behind" ] || commit_check "$node" "$behind" >> "$TMP/results"   # first, where the node's own line would be
   sed -n 's/^@@check|//p' "$TMP/$node.raw" | sed "s/^/$node|/" >> "$TMP/results"
   sed -n 's/^@@host|//p' "$TMP/$node.raw" | sed "s/^/$node|/" >> "$TMP/hosts"
   CHECKED="$CHECKED $node"
