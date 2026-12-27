@@ -32,6 +32,11 @@ sudo install -m 0644 /tmp/ca.crt /srv/data/mail-relay/tls-public/ca.crt
 2. *Administration → Settings → Authentication Settings → OAuth*:
    - Issuer URL `https://authelia.${DOMAIN}`
    - Client ID `immich`, Client Secret = `IMMICH_OIDC_CLIENT_SECRET` from `immich/secrets.env.local`
+     on grinder. Immich keeps it in its own settings, not its environment, so this is
+     the one paste. The value is made on percolator next to Authelia's hash and
+     carried here by `scripts/update-fleet.sh`; after a run that carried a new one
+     ("values carried between nodes"), paste it here again. To show it on grinder:
+     `grep '^IMMICH_OIDC_CLIENT_SECRET=' /opt/purrbrews/stacks/apps/immich/secrets.env.local | cut -d= -f2`
    - Scope `openid email profile`, Token endpoint auth method `client_secret_basic`
    - Button text `Login with Authelia`
    - *Auto register*: on if household members should get accounts on first sign-in

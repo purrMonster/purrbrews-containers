@@ -117,24 +117,38 @@ sudo docker exec authelia authelia storage user webauthn delete <login> --all --
 
 ## OIDC clients
 
-| Client ID | App | Token auth | PKCE |
-|---|---|---|---|
-| `opencloud` | OpenCloud web | `none` (public) | S256 |
-| `opencloud-ios` | OpenCloud iPhone | `none` (public) | S256 |
-| `opencloud-desktop` | OpenCloud Mac/Windows | `none` (public) | S256 |
-| `opencloud-android` | OpenCloud Android | `none` (public) | S256 |
-| `immich` | Immich | `client_secret_basic` | yes |
-| `paperless` | Paperless-ngx | `client_secret_basic` | yes |
-| `mealie` | Mealie | `client_secret_basic` | yes |
-| `openwebui` | Open WebUI (grinder) | `none` (public) | S256 |
-| `vikunja` | Vikunja | `client_secret_basic` | no (unsupported) |
-| `actual-budget` | Actual Budget | `client_secret_basic` | no |
-| `freshrss` | FreshRSS | `client_secret_basic` | no |
+| Client ID | App | Node | Token auth | PKCE | Where the plaintext is made |
+|---|---|---|---|---|---|
+| `opencloud` | OpenCloud web | grinder | `none` (public) | S256 | no secret |
+| `opencloud-ios` | OpenCloud iPhone | grinder | `none` (public) | S256 | no secret |
+| `opencloud-desktop` | OpenCloud Mac/Windows | grinder | `none` (public) | S256 | no secret |
+| `opencloud-android` | OpenCloud Android | grinder | `none` (public) | S256 | no secret |
+| `immich` | Immich | grinder | `client_secret_basic` | yes | here, carried to grinder; pasted into Immich's admin settings |
+| `paperless` | Paperless-ngx | grinder | `client_secret_basic` | yes | here, carried to grinder |
+| `mealie` | Mealie | percolator | `client_secret_basic` | yes | the app |
+| `openwebui` | Open WebUI | grinder | `none` (public) | S256 | no secret |
+| `vikunja` | Vikunja | percolator | `client_secret_basic` | no (unsupported) | the app |
+| `actual-budget` | Actual Budget | percolator | `client_secret_basic` | no | the app |
+| `homeassistant` | Home Assistant | cellar | `client_secret_post` | yes | here, copied by hand into its `secrets.yaml` |
+| `komodo` | Komodo | cellar | `client_secret_basic` | yes | here, carried to cellar |
+| `freshrss` | FreshRSS | percolator | `client_secret_basic` | no | the app |
+| `meowgram` | meowGram | percolator | `none` (public) | S256 | no secret |
 
-Each confidential app's `secrets.conf` generates its plaintext secret, and
-`authelia/secrets.conf` hashes it (PBKDF2) into `authelia/secrets.env.local` in the
-same `./setup-secrets.sh` run, so the two can't drift apart. Adding a client is a
-line in each of those two files plus its block in the template.
+**An app on percolator:** its own `secrets.conf` generates the plaintext, and
+`authelia/secrets.conf` hashes it (PBKDF2, `hash pbkdf2 <app>:<KEY>`) into
+`authelia/secrets.env.local` in the same `./setup-secrets.sh` run.
+
+**An app on another node:** `authelia/secrets.conf` makes both halves, plaintext
+first, and the app's `secrets.conf` says `<KEY> from percolator authelia <KEY>`.
+`scripts/update-fleet.sh` carries the plaintext over at the end of an update and
+restarts the app. Never `hash pbkdf2 <app>:<KEY>` for such an app: setup on
+percolator then makes the app a random value of its own to hash, while the app's
+node makes a different one, and the login fails at the callback (Paperless and
+Immich until 2026-12-27; a test now refuses it).
+
+Either way a hash is remade whenever its plaintext is new in that run, so the two
+can't drift apart. Adding a client is a line or two in those two files plus its
+block in the template.
 
 OpenCloud uses the `opencloud` authorization policy: its bot accounts may use it
 with one factor, humans follow `AUTH_POLICY`, and other users are denied. Every
@@ -220,6 +234,6 @@ Every node runs its own Traefik. Their ForwardAuth middleware calls
 **If percolator is down,** the other nodes' protected pages answer `500` (fail
 closed). Their own break-glass is an SSH tunnel to the app's port.
 
-- **A new app on another node** gets a client block here plus
-  `oidc_client`-style secret generation; its plaintext secret then has to be copied to
-  that node.
+- **A new app on another node** gets a client block here, both halves of its secret
+  in `secrets.conf`, and a `from percolator authelia <KEY>` line in its own
+  `secrets.conf` (see "OIDC clients"). Nothing is copied by hand.
