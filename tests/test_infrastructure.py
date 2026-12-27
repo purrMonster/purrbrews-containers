@@ -72,7 +72,9 @@ def fake_bin(directory):
                       'case "$*" in\n'
                       '  info*) exit 0 ;;\n'
                       '  *"user hash"*) cat >/dev/null; echo "\\$2a\\$10\\$' + 'a' * 53 + '" ;;\n'
-                      '  *"hash generate"*) echo "Digest: \\$pbkdf2-sha512\\$310000\\$fixture" ;;\n'
+                      # the digest ends with the password, so a test can tell which value was hashed
+                      '  *"hash generate"*) pw=""; while [ $# -gt 0 ]; do [ "$1" = --password ] && pw="$2"; shift; done\n'
+                      '                     echo "Digest: \\$pbkdf2-sha512\\$310000\\$fixture-$pw" ;;\n'
                       'esac\n')
     sudo = directory / 'sudo'
     sudo.write_text('#!/usr/bin/env bash\nexec "$@"\n')
@@ -457,6 +459,73 @@ class Layout(unittest.TestCase):
                     self.assertIn(fields[3], node_conf(fields[2])['APPS'] + node_conf(fields[2])['TOOLS'], f'{spec}: {line}')
                     self.assertRegex(fields[4], r'^[A-Z_][A-Z0-9_]*$', f'{spec}: {line}')
 
+    @staticmethod
+    def spec_lines(spec):
+        for line in spec.read_text().splitlines():
+            fields = line.split()
+            if fields and not fields[0].startswith('#') and fields[0] != 'NOTE':
+                yield fields
+
+    def runs_on(self, name):
+        return [n for n in NODES if name in node_conf(n)['APPS'] + node_conf(n)['TOOLS']]
+
+    def test_a_hash_is_only_of_a_value_made_on_the_same_node(self):
+        # setup on one node runs the other app's secrets.conf there to get the value, so an app
+        # on another node ends up with two different random values: Paperless's and Immich's
+        # Authelia logins failed at the callback that way (2026-12-27).
+        for spec in STACKS.glob('*/*/secrets*.conf'):
+            for fields in self.spec_lines(spec):
+                if fields[1] == 'hash' and ':' in fields[3]:
+                    source = fields[3].split(':')[0]
+                    for node in self.runs_on(spec.parent.name):
+                        with self.subTest(line=' '.join(fields), node=node):
+                            self.assertIn(source, node_conf(node)['APPS'] + node_conf(node)['TOOLS'],
+                                          f'{spec.parent.name} hashes {fields[3]}, but {source} is not on {node}: '
+                                          'make both halves here and carry the plaintext with `from`')
+
+    def test_a_carried_value_is_made_where_it_is_taken_from(self):
+        for spec in STACKS.glob('*/*/secrets*.conf'):
+            for fields in self.spec_lines(spec):
+                if fields[1] != 'from':
+                    continue
+                node, source, key = fields[2:5]
+                with self.subTest(line=' '.join(fields)):
+                    made = {f[0]: f[1] for s in app(source).glob('secrets*.conf') for f in self.spec_lines(s)}
+                    self.assertIn(key, made, f'{source} on {node} has no {key} to carry')
+                    self.assertNotIn(made[key], ('from', 'prompt'), f'{source} {key} is not made on {node}')
+
+    def test_every_oidc_client_secret_is_hashed_from_the_value_its_app_uses(self):
+        authelia = app('authelia')
+        template = (authelia / 'config/configuration.yml.template').read_text()
+        specs = list(self.spec_lines(authelia / 'secrets.conf'))
+        order = [f[0] for f in specs]
+        lines = {f[0]: f for f in specs}
+        hashed = re.findall(r"client_secret: '\$\{([A-Z_]+)_HASH\}'", template)
+        self.assertGreaterEqual(len(hashed), 8)
+        others = {s.parent.name: {f[0]: f for f in self.spec_lines(s)}
+                  for s in STACKS.glob('*/*/secrets.conf') if s.parent.name != 'authelia'}
+        for plain in hashed:
+            with self.subTest(client=plain):
+                kind, scheme, source = lines[plain + '_HASH'][1:4]
+                self.assertEqual((kind, scheme), ('hash', 'pbkdf2'))
+                if ':' in source:   # an app on percolator makes its own, hashed in the same run
+                    owner, key = source.split(':')
+                    self.assertEqual(key, plain)
+                    self.assertEqual(self.runs_on(owner), ['percolator'])
+                    self.assertEqual(others[owner][plain][1], 'hex')
+                    continue
+                # both halves made here, the plaintext before its hash; an app elsewhere takes it with from
+                self.assertEqual(source, plain)
+                self.assertEqual(lines[plain][1], 'hex')
+                self.assertLess(order.index(plain), order.index(plain + '_HASH'))
+                users = [name for name, keys in others.items() if plain in keys]
+                for name in users:
+                    self.assertEqual(others[name][plain][1:5], ['from', 'percolator', 'authelia', plain], name)
+                self.assertNotIn('percolator', [n for name in users for n in self.runs_on(name)])
+        carried = {name for name, keys in others.items()
+                   if any(f[1:4] == ['from', 'percolator', 'authelia'] for f in keys.values())}
+        self.assertEqual(carried, {'komodo', 'paperless', 'immich'})
+
     # Every registry image by tag and digest: the tag says what it is, the digest
     # makes a routine pull change nothing (a `main` or `latest` included), and
     # Dependabot moves both together. Only images built here (:local) are exempt.
@@ -777,8 +846,10 @@ class Secrets(unittest.TestCase):
         traefik = (app('traefik-ingress', root) / 'secrets.env.local').read_text()
         self.assertIn('CF_DNS_API_TOKEN=REPLACE_ME', traefik)
         self.assertEqual((app('vaultwarden', root) / 'secrets.env.local').stat().st_mode & 0o777, 0o600)
-        # Only percolator's apps got a secrets file: another node's are untouched.
-        self.assertFalse((app('pihole', root) / 'secrets.env.local').exists())
+        # Only percolator's apps got a secrets file: another node's are untouched. Paperless and
+        # Immich (grinder) used to get one with a value of their own for Authelia to hash.
+        for other in ('pihole', 'paperless', 'immich'):
+            self.assertFalse((app(other, root) / 'secrets.env.local').exists(), other)
         before = {f: f.read_text() for f in (root / 'stacks').glob('*/*/secrets.env.local')}
         self.assertGreater(len(before), 10)
         path = str(Path(root).parent / 'bin') + os.pathsep + os.environ['PATH']
@@ -786,6 +857,78 @@ class Secrets(unittest.TestCase):
                   f'load_node "{directory}"; use_docker; generate_secrets')
         subprocess.run(['bash', '-c', script], env=dict(os.environ, PATH=path), stdin=subprocess.DEVNULL, check=True)
         self.assertEqual(before, {f: f.read_text() for f in (root / 'stacks').glob('*/*/secrets.env.local')})
+
+    @staticmethod
+    def env(path):
+        return {m.group(1): m.group(2).strip("'") for m in re.finditer(r'^([A-Z_0-9]+)=(.*)$', path.read_text(), re.M)}
+
+    def rerun(self, root, directory):
+        path = str(Path(root).parent / 'bin') + os.pathsep + os.environ['PATH']
+        script = (f'source "{root}/stacks/_lib/common.sh"; source "{root}/stacks/_lib/secrets.sh"; '
+                  f'load_node "{directory}"; use_docker; generate_secrets; echo "failed=$SECRETS_FAILED"')
+        return subprocess.run(['bash', '-c', script], env=dict(os.environ, PATH=path), stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, check=True).stdout
+
+    def test_every_oidc_hash_is_of_the_value_its_app_gets(self):
+        root, directory = self.generate('percolator')
+        authelia = self.env(app('authelia', root) / 'secrets.env.local')
+        hashes = [k for k in authelia if k.endswith('_OIDC_CLIENT_SECRET_HASH')]
+        self.assertGreaterEqual(len(hashes), 8)
+        for key in hashes:
+            plain_key = key[:-len('_HASH')]
+            with self.subTest(key=key):
+                owners = [authelia] + [self.env(f) for f in (root / 'stacks').glob('*/*/secrets.env.local')
+                                       if f.parent.name != 'authelia']
+                plain = next(o[plain_key] for o in owners if plain_key in o)
+                self.assertRegex(plain, r'^[0-9a-f]{64}$')
+                self.assertTrue(authelia[key].endswith('$fixture-' + plain), 'the hash is of another value')
+        # grinder takes Paperless's and Immich's from percolator: blank until update-fleet.sh carries it
+        grinder_root, _ = self.generate('grinder')
+        for name, key in [('paperless', 'PAPERLESS_OIDC_CLIENT_SECRET'), ('immich', 'IMMICH_OIDC_CLIENT_SECRET')]:
+            self.assertEqual(self.env(app(name, grinder_root) / 'secrets.env.local')[key], '', name)
+
+    def test_a_stale_hash_from_before_the_carry_is_remade_once(self):
+        # percolator as it was before 2026-12-27: the hashes were of values made in a paperless
+        # and an immich secrets file of its own, and authelia had no plaintext for them.
+        root, directory = self.generate('percolator')
+        file = app('authelia', root) / 'secrets.env.local'
+        text = file.read_text()
+        for name in ('PAPERLESS', 'IMMICH'):
+            text = re.sub(rf'(?m)^{name}_OIDC_CLIENT_SECRET=.*\n', '', text)
+            text = re.sub(rf"(?m)^{name}_OIDC_CLIENT_SECRET_HASH=.*$",
+                          f"{name}_OIDC_CLIENT_SECRET_HASH='$pbkdf2-sha512$310000$fixture-old{name.lower()}'", text)
+        file.write_text(text)
+        before = self.env(file)
+        out = self.rerun(root, directory)
+        self.assertIn('failed=0', out)
+        self.assertIn('remaking PAPERLESS_OIDC_CLIENT_SECRET_HASH', out)
+        after = self.env(file)
+        for name in ('PAPERLESS', 'IMMICH'):
+            plain = after[f'{name}_OIDC_CLIENT_SECRET']
+            self.assertRegex(plain, r'^[0-9a-f]{64}$')
+            self.assertEqual(after[f'{name}_OIDC_CLIENT_SECRET_HASH'], '$pbkdf2-sha512$310000$fixture-' + plain)
+        for key in ('MEALIE_OIDC_CLIENT_SECRET_HASH', 'KOMODO_OIDC_CLIENT_SECRET_HASH', 'AUTHELIA_SESSION_SECRET'):
+            self.assertEqual(after[key], before[key], f'{key} is left alone')
+        # and only once: the next run changes nothing
+        self.rerun(root, directory)
+        self.assertEqual(self.env(file), after)
+
+    def test_a_stale_hash_that_cant_be_remade_is_left_for_the_next_run(self):
+        root, directory = self.generate('percolator')
+        file = app('authelia', root) / 'secrets.env.local'
+        file.write_text(re.sub(r'(?m)^PAPERLESS_OIDC_CLIENT_SECRET=.*\n', '', file.read_text()))
+        docker = Path(root).parent / 'bin' / 'docker'
+        working = docker.read_text()
+        docker.write_text('#!/usr/bin/env bash\ncase "$*" in info*) exit 0 ;; esac\nexit 1\n')
+        out = self.rerun(root, directory)
+        self.assertIn('failed=1', out)
+        self.assertEqual(self.env(file)['PAPERLESS_OIDC_CLIENT_SECRET_HASH'], 'REPLACE_ME',
+                         'a hash that looks set would never be remade')
+        docker.write_text(working)
+        self.assertIn('failed=0', self.rerun(root, directory))
+        after = self.env(file)
+        self.assertEqual(after['PAPERLESS_OIDC_CLIENT_SECRET_HASH'],
+                         '$pbkdf2-sha512$310000$fixture-' + after['PAPERLESS_OIDC_CLIENT_SECRET'])
 
     def test_sieve_ntfy_lists_and_mirror(self):
         root, directory = self.generate('sieve')

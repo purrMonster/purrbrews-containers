@@ -106,13 +106,16 @@ PERIPHERY_ONBOARDING_KEY          prompt optional …       # blank is a valid a
 CROWDSEC_BOUNCER_KEY              copy crowdsec CROWDSEC_BOUNCER_KEY
 GATUS_NTFY_TOKEN                  mirror ntfy GATUS_NTFY_TOKEN   # re-copied every run
 VAULTWARDEN_ADMIN_TOKEN           hash argon2 VAULTWARDEN_ADMIN_PASSWORD
-IMMICH_OIDC_CLIENT_SECRET_HASH    hash pbkdf2 immich:IMMICH_OIDC_CLIENT_SECRET
+MEALIE_OIDC_CLIENT_SECRET_HASH    hash pbkdf2 mealie:MEALIE_OIDC_CLIENT_SECRET   # same node only
+KOMODO_OIDC_CLIENT_SECRET         from percolator authelia KOMODO_OIDC_CLIENT_SECRET   # carried by update-fleet.sh
 AUTHELIA_OIDC_JWK_PRIVATE_KEY     rsa 2048
 NOTE copy RESTIC_PASSWORD to flask if you haven't yet
 ```
 
 Hashes are made with the app's own image (the tag is read from the node's compose
-files). Anything odder goes in `<app>/secrets.hook`, sourced afterwards (sieve's ntfy
+files), and remade whenever the value they hash is new in that run. A hash only of
+a value made on the same node: for an app on another node, keep both halves with the
+hashing app and carry the plaintext over with `from`. Anything odder goes in `<app>/secrets.hook`, sourced afterwards (sieve's ntfy
 builds its user lists that way). To rotate a value, delete its line from
 `secrets.env.local` and run setup again.
 

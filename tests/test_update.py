@@ -392,6 +392,30 @@ class NodeUpdate(unittest.TestCase):
         self.assertLess(calls.index('firewall.sh'), calls.index(deletes[0]), 'the new rules go in first')
         self.assertIn('deleted:', out)
 
+    def test_a_rule_whose_source_moved_is_stale_though_its_label_is_still_asked_for(self):
+        # sieve: the voice rules kept "whisper from Home Assistant only" when Home Assistant moved from
+        # mochaPot (.13) to cellar (.12), so the rules from .13 stayed
+        (self.work / 'ufw-status').write_text(textwrap.dedent('''\
+            Status: active
+                 To                         Action      From
+            [ 1] 22/tcp                     ALLOW IN    192.168.1.0/24             # purrbrews: ssh from LAN
+            [ 2] 10300/tcp                  ALLOW FWD   192.168.1.13               # purrbrews cellar: whisper from Home Assistant only
+            [ 3] 10300/tcp                  ALLOW FWD   192.168.1.12               # purrbrews cellar: whisper from Home Assistant only
+            [ 4] 9120/tcp                   ALLOW FWD   192.168.1.0/24             # purrbrews cellar: komodo core from LAN
+            '''))
+        self.write('stacks/_lib/common.sh', (self.root / 'stacks/_lib/common.sh').read_text()
+                   + 'env_value() { case "$1" in CELLAR_LAN_IP) echo 192.168.1.12 ;; *) printf %s "$WORK/dumps" ;; esac; }\n')
+        self.base = self.commit('the node\'s settings give cellar as .12')
+        self.write('stacks/g/homeassistant/firewall', 'route tcp 10300 $CELLAR_LAN_IP  # whisper from Home Assistant only\n')
+        to = self.commit('whisper from cellar')
+        self.git('checkout', '-q', '--detach', self.base)
+        plan = self.node('plan', to, check=0).stdout
+        self.assertIn('@@stale-firewall 1', plan)
+        self.assertIn('192.168.1.13', plan)
+        self.node('apply', to, '--prune-firewall', check=0)
+        deletes = [c for c in self.calls_list() if c.startswith('ufw --force delete')]
+        self.assertEqual(deletes, ['ufw --force delete 2'], 'only the rule from the old address goes')
+
     def test_without_the_flag_no_rule_is_deleted(self):
         (self.work / 'ufw-status').write_text(self.UFW)
         self.write('stacks/g/komodo/firewall', 'route tcp 9120 $SIEVE_LAN_IP  # komodo periphery on sieve\n')

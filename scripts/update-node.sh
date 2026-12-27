@@ -276,22 +276,44 @@ show_plan() {  # show_plan <from> <to>
 
 in_plan() { grep -q "^$1|" < <(printf '%s\n' "${PLAN[@]}"); }
 
-# Firewall rules firewall.sh tagged "purrbrews <node>: <label>" whose label no app's firewall list has now.
-current_labels() {  # current_labels <commit>: every label this node's apps ask for at that commit
-  local app path line
+# Firewall rules firewall.sh tagged "purrbrews <node>: <label>" whose label no app's firewall list has now, or
+# whose source address the label's setting no longer gives (sieve's voice rules kept their label when Home
+# Assistant moved from mochaPot to cellar, so a label alone never found the old ones).
+current_labels() {  # current_labels <commit>: "<label><TAB><from>" for every rule this node's apps ask for then
+  local app path line rule from
   while IFS= read -r app; do
     path="$(app_path "$1" "$app")"
     [[ -n "$path" ]] || continue
     while IFS= read -r line; do
       [[ "$line" == *#* && ! "$line" =~ ^[[:space:]]*# ]] || continue
+      rule="${line%%#*}"; read -r _ _ _ from _ <<< "$rule"
       line="${line#*#}"; line="${line# }"; line="${line%"${line##*[![:space:]]}"}"
-      [[ -n "$line" ]] && printf '%s\n' "$line"
+      [[ -n "$line" ]] && printf '%s\t%s\n' "$line" "${from:-}"
     done < <(git_r show "$1:$path/firewall" 2>/dev/null || true)
   done < <(apps_at "$1")
 }
 
+# source_moved <from> <source>: true only when <from> is a $KEY whose value is IPv4 addresses (as firewall.sh
+# resolves it, from this checkout's settings) and the rule's source isn't one of them. Anything it can't
+# tell (LAN, NETWORK, any, a literal, an empty or non-address value) counts as not moved, so it is kept.
+source_moved() {
+  local key want a ip='^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
+  [[ "$1" == \$* && "$2" =~ $ip ]] || return 1
+  key="${1#\$}"; [[ "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || return 1
+  want="$(node_value "$key" 2>/dev/null < /dev/null)"
+  [[ -n "$want" ]] || return 1
+  for a in $want; do [[ "$a" =~ $ip ]] || return 1; [[ "$a" != "$2" ]] || return 1; done
+  return 0
+}
+
+rule_source() {  # rule_source <ufw numbered line>: its From column, the last word before the comment
+  local s="${1%%#*}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "${s##*[[:space:]]}"
+}
+
 stale_rules() {  # stale_rules <commit>: "<number> <the ufw line>" per stale rule, highest number first
-  local labels line num comment label keep l
+  local labels line num comment label from src keep
   labels="$(current_labels "$1")"
   sudo ufw status numbered 2>/dev/null | while IFS= read -r line; do
     [[ "$line" =~ ^\[\ *([0-9]+)\] ]] || continue
@@ -302,10 +324,12 @@ stale_rules() {  # stale_rules <commit>: "<number> <the ufw line>" per stale rul
     if [[ "$line" =~ (^|[^0-9])22(/tcp|/udp|[[:space:]]) || "$comment" == *ssh* ]]; then shopt -u nocasematch; continue; fi
     shopt -u nocasematch
     keep=0
-    while IFS= read -r l; do
-      [[ -n "$l" ]] || continue
-      label="$l"
-      [[ "$comment" == "$label" || "$comment" == "$label from "* ]] && keep=1
+    while IFS=$'\t' read -r label from; do
+      [[ -n "$label" ]] || continue
+      if [[ "$comment" == "$label" ]]; then src="$(rule_source "$line")"
+      elif [[ "$comment" == "$label from "* ]]; then src="${comment#"$label from "}"
+      else continue; fi
+      source_moved "$from" "$src" || { keep=1; break; }
     done <<< "$labels"
     [[ $keep -eq 1 ]] || printf '%s %s\n' "$num" "$line"
   done | sort -rn
