@@ -59,11 +59,10 @@ trap 'rm -rf "$TMP"; unset PW' EXIT
 exec 3>&1
 exec > >(tee -a "$LOG") 2>&1
 
-# What runs on a node: the password line, then this script as one base64 line, each read by its own
-# line; the rest is in braces, so bash has read it all before anything runs.
+# What runs on a node: bash -s reads its script from stdin, so each read line comes just before the
+# value it reads (as update-fleet.sh does); the rest is in braces, so bash has read it all before
+# anything runs.
 read -r -d '' BOOT <<'NODE_BOOT'
-IFS= read -r PURRBREWS_SUDO_PW
-IFS= read -r VERIFY_B64
 {
 export PURRBREWS_SUDO_PW
 d="$(mktemp -d)"
@@ -94,7 +93,7 @@ for pair in $NODES; do
     printf '%s|node|reachable|SKIP|%s does not answer over ssh\n' "$node" "$host" >> "$TMP/results"
     continue
   fi
-  printf '%s\n%s\n%s\n' "$PW" "$B64" "$BOOT" | ssh $SSH_OPTS "$SSH_USER@$host" "bash -s -- $TO" 2>/dev/null \
+  { printf '%s\n' 'IFS= read -r PURRBREWS_SUDO_PW' "$PW" 'IFS= read -r VERIFY_B64' "$B64" "$BOOT"; } | ssh $SSH_OPTS "$SSH_USER@$host" "bash -s -- $TO" 2>/dev/null \
     | tr -d '\r' > "$TMP/$node.raw"
   if ! grep -q '^@@check|' "$TMP/$node.raw"; then
     printf '%s|node|report|FAIL|no report came back from %s\n' "$node" "$host" >> "$TMP/results"

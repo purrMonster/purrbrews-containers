@@ -198,7 +198,14 @@ class VerifyFromTheMac(unittest.TestCase):
     def test_the_password_goes_on_stdin_only(self):
         self.fleet()
         self.assertNotIn(self.PW, (self.work / 'argv').read_text())
-        self.assertTrue((self.work / 'stdin-192.168.1.12').read_text().startswith(self.PW + '\n'))
+        sent = (self.work / 'stdin-192.168.1.12').read_text()
+        lines = sent.split('\n')
+        self.assertEqual(lines[:3], ['IFS= read -r PURRBREWS_SUDO_PW', self.PW, 'IFS= read -r VERIFY_B64'])
+        # bash -s reads its script from stdin, so each read line must come just before its value:
+        # run the start of what was sent and check the password lands in the variable.
+        got = subprocess.run([BASH, '-s'], input='\n'.join(lines[:4]) + '\nprintf %s "$PURRBREWS_SUDO_PW"\n',
+                             capture_output=True, text=True)
+        self.assertEqual(got.stdout, self.PW, got.stderr)
         for f in (self.work / 'logs').iterdir():
             self.assertNotIn(self.PW, f.read_text())
 
