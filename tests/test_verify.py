@@ -37,11 +37,18 @@ class VerifyNode(unittest.TestCase):
         self.calls = self.work / 'calls'
         self.calls.write_text('')
         stub(self.bin / 'sudo', 'exec "$@"\n')
+        # docker inspect -f '{{.Image}}' <name> reads image/<name>; docker image inspect reads ids
+        # ("<ref> <id>" lines) for {{.Id}} and digests/<id> for RepoDigests; anything else is labels.
+        (self.work / 'image').mkdir()
+        (self.work / 'digests').mkdir()
         stub(self.bin / 'docker', '''
-            echo "docker $1" >> "$WORK/calls"
-            case "$1" in
-              ps) dir="$(printf '%s' "$*" | sed 's#.*working_dir=##; s# .*##')"; cat "$WORK/ps/$(basename "$dir")" 2>/dev/null ;;
-              inspect) cat "$WORK/labels" 2>/dev/null ;;
+            echo "docker $1 $2" >> "$WORK/calls"
+            case "$1 $*" in
+              'ps '*) dir="$(printf '%s' "$*" | sed 's#.*working_dir=##; s# .*##')"; cat "$WORK/ps/$(basename "$dir")" 2>/dev/null ;;
+              *'{{.Image}}'*) cat "$WORK/image/$4" 2>/dev/null ;;
+              'image '*'{{.Id}}'*) awk -v r="$5" '$1 == r { print $2; f = 1 } END { exit !f }' "$WORK/ids" 2>/dev/null ;;
+              'image '*RepoDigests*) cat "$WORK/digests/${5#sha256:}" 2>/dev/null || exit 1 ;;
+              'inspect '*) cat "$WORK/labels" 2>/dev/null ;;
             esac
             ''')
         stub(self.bin / 'systemctl', '''
@@ -133,6 +140,51 @@ class VerifyNode(unittest.TestCase):
         self.assertEqual(checks[('firewall', 'old rules')][0], 'WARN')
         self.assertTrue(checks[('firewall', 'old rules')][1].startswith('1 no app asks for'), 'ssh is never counted')
 
+    TAGGED = 'ghcr.io/x/app:2'   # how docker ps names an image made from repo:tag@sha256:…
+
+    def test_an_image_made_from_the_pinned_digest_passes_though_docker_ps_shows_only_the_tag(self):
+        (self.work / 'ps' / 'good').write_text(f'good|running|Up 2 hours (healthy)|{self.TAGGED}\n')
+        (self.work / 'image' / 'good').write_text('sha256:' + '1' * 64 + '\n')
+        (self.work / 'ids').write_text(f'{PIN} sha256:{"1" * 64}\n')
+        checks, _ = self.run_node()
+        self.assertEqual(checks[('app', 'good')][0], 'PASS', checks[('app', 'good')])
+
+    def test_the_digests_the_image_was_pulled_as_count_when_the_pin_has_no_local_name(self):
+        (self.work / 'ps' / 'good').write_text(f'good|running|Up 2 hours (healthy)|{self.TAGGED}\n')
+        (self.work / 'image' / 'good').write_text('sha256:' + '1' * 64 + '\n')
+        (self.work / 'digests' / ('1' * 64)).write_text('ghcr.io/x/app@sha256:' + 'a' * 64 + '\n')
+        checks, _ = self.run_node()
+        self.assertEqual(checks[('app', 'good')][0], 'PASS', checks[('app', 'good')])
+
+    def test_another_image_under_the_same_tag_still_fails_and_shows_both_digests(self):
+        (self.work / 'ps' / 'good').write_text(f'good|running|Up 2 hours (healthy)|{self.TAGGED}\n')
+        (self.work / 'image' / 'good').write_text('sha256:' + '1' * 64 + '\n')
+        (self.work / 'ids').write_text(f'{PIN} sha256:{"2" * 64}\n')
+        (self.work / 'digests' / ('1' * 64)).write_text('ghcr.io/x/app@sha256:' + 'c' * 64 + '\n')
+        checks, _ = self.run_node()
+        self.assertEqual(checks[('app', 'good')],
+                         ['FAIL', 'good runs app:2 at sha256:cccccccccccc but git pins app:2 at sha256:aaaaaaaaaaaa;'])
+
+    def test_a_node_on_another_commit_is_left_to_the_mac_to_judge(self):
+        self.write('README.md', 'newer\n')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'two')
+        head = self.git('rev-parse', 'HEAD')
+        checks, out = self.run_node()
+        self.assertNotIn(('node', 'commit'), checks)
+        self.assertIn(f'@@behind|{head}', out)
+
+    def test_old_rules_are_judged_at_the_node_s_own_commit_when_it_hasn_t_fetched_the_target(self):
+        self.write('scripts/update-node.sh', (ROOT / 'scripts/update-node.sh').read_text())
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'with the update script')
+        head = self.git('rev-parse', 'HEAD')
+        self.sha = 'f' * 40   # a commit this node doesn't have
+        checks, out = self.run_node()
+        self.assertEqual(checks[('firewall', 'old rules')][0], 'PASS')
+        self.assertIn(f'as of {head[:7]}; this node hasn\'t fetched fffffff', checks[('firewall', 'old rules')][1])
+        self.assertIn(f'@@behind|{head}', out)
+
     def test_it_changes_nothing(self):
         self.write('nodes/cellar/stray.txt', 'x\n')
         before = self.git('status', '--porcelain')
@@ -141,8 +193,10 @@ class VerifyNode(unittest.TestCase):
         self.assertEqual(self.git('status', '--porcelain'), before)
         self.assertEqual(self.git('rev-parse', 'HEAD'), self.sha)
         verbs = {line.split()[0] + ' ' + line.split()[1] for line in self.calls.read_text().splitlines() if line}
-        allowed = {'docker ps', 'docker inspect', 'ufw status'}
+        allowed = {'docker ps', 'docker inspect', 'docker image', 'ufw status'}
         self.assertTrue({v for v in verbs if not v.startswith('systemctl')} <= allowed, verbs)
+        images = {line for line in self.calls.read_text().splitlines() if line.startswith('docker image')}
+        self.assertTrue(images <= {'docker image inspect'}, images)
         sysverbs = {line.split()[1] for line in self.calls.read_text().splitlines() if line.startswith('systemctl')}
         self.assertTrue(sysverbs <= {'list-units', 'is-active', 'show'}, sysverbs)
 
@@ -213,6 +267,96 @@ class VerifyFromTheMac(unittest.TestCase):
         done = self.fleet('--node', 'grinder')
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('All good', done.stdout)
+
+
+@unittest.skipUnless(os.name == 'posix' and BASH and GIT, 'needs POSIX Bash and git')
+class CommitJudgedOnTheMac(unittest.TestCase):
+    """A node reports @@behind|<its commit>; the Mac, with both commits in its checkout, decides."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.work = Path(self.tmp.name)
+        self.repo = self.work / 'repo'
+        (self.repo / 'scripts').mkdir(parents=True)
+        for script in (NODE, FLEET):
+            shutil.copy(script, self.repo / 'scripts' / script.name)
+        self.bin = self.work / 'bin'
+        self.bin.mkdir()
+        stub(self.bin / 'ssh', '''
+            for a in "$@"; do last="$a"; done
+            case "$last" in
+              true) exit 0 ;;
+              bash\\ -s*) cat > /dev/null; printf '@@node|cellar\\n@@behind|%s\\n@@check|node|local edits|PASS|none\\n' "$(cat "$WORK/behind")" ;;
+            esac
+            ''')
+        stub(self.bin / 'stty', 'exit 0\n')
+        self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', WORK=str(self.work),
+                        PURRBREWS_LOG_DIR=str(self.work / 'logs'), PURRBREWS_NODES='cellar=192.168.1.12',
+                        GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
+        self.git('init', '-q')
+        self.commit({'stacks/g/app/docker-compose.yml': 'services: {}\n', 'nodes/cellar/node.conf': 'APPS=(app)\n'})
+        self.node_at = self.git('rev-parse', 'HEAD')
+
+    def git(self, *args):
+        return subprocess.run([GIT, '-C', str(self.repo), *args], env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(self, files):
+        for rel, text in files.items():
+            path = self.repo / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'change')
+
+    def commit_line(self, behind=None):
+        (self.work / 'behind').write_text(behind or self.node_at)
+        done = subprocess.run([BASH, str(self.repo / 'scripts/verify-fleet.sh'), '--to', 'HEAD', '--no-open'],
+                              input='pw\n', env=self.env, capture_output=True, text=True)
+        lines = [line.split(None, 3) for line in done.stdout.splitlines() if ' commit ' in line]
+        self.assertEqual(len(lines), 1, done.stdout + done.stderr)
+        self.assertEqual(done.returncode, 1 if lines[0][0] == 'FAIL' else 0, done.stdout)
+        return lines[0][0], lines[0][3]
+
+    def test_newer_commits_that_only_touch_verify_scripts_tests_and_docs_pass(self):
+        self.commit({'scripts/verify-fleet.sh': (self.repo / 'scripts/verify-fleet.sh').read_text() + '# later\n',
+                     'tests/test_x.py': '\n', 'docs/x.md': 'x\n', 'stacks/g/app/README.md': 'x\n'})
+        status, why = self.commit_line()
+        self.assertEqual(status, 'PASS', why)
+        self.assertIn(f'on {self.node_at[:7]};', why)
+        self.assertIn('only in files no node runs', why)
+
+    def test_a_change_to_a_stack_or_this_node_s_folder_or_update_node_still_fails(self):
+        for files in ({'stacks/g/app/docker-compose.yml': 'services: {x: {}}\n'},
+                      {'nodes/cellar/node.conf': 'APPS=(app other)\n'},
+                      {'scripts/update-node.sh': '#!/bin/sh\n'}):
+            with self.subTest(files=list(files)):
+                self.commit(files)
+                status, why = self.commit_line()
+                self.assertEqual(status, 'FAIL', why)
+                self.assertIn(list(files)[0], why)
+                self.assertIn("update-fleet.sh has not finished here", why)
+                self.node_at = self.git('rev-parse', 'HEAD')
+
+    def test_anything_else_is_a_warning(self):
+        self.commit({'scripts/fleet.py': '\n', 'nodes/grinder/node.conf': 'APPS=()\n'})
+        status, why = self.commit_line()
+        self.assertEqual(status, 'WARN', why)
+        self.assertIn('scripts/fleet.py', why)
+        self.assertIn('1 commit(s) behind', why)
+
+    def test_a_commit_the_mac_doesn_t_know_or_one_ahead_fails(self):
+        status, why = self.commit_line('e' * 40)
+        self.assertEqual(status, 'FAIL')
+        self.assertIn('which this checkout does not have', why)
+        self.git('switch', '-q', '-c', 'side')
+        self.commit({'docs/side.md': 'x\n'})
+        side = self.git('rev-parse', 'HEAD')
+        self.git('switch', '-q', '-')
+        status, why = self.commit_line(side)
+        self.assertEqual(status, 'FAIL')
+        self.assertIn('does not contain', why)
 
 
 if __name__ == '__main__':

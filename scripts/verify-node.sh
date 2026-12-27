@@ -8,6 +8,8 @@
 #   @@node|<node>
 #   @@check|<area>|<item>|PASS|FAIL|WARN|SKIP|<why>
 #   @@host|<app>|<hostname>        a Traefik route of a running app, for the Mac to open
+#   @@behind|<commit>              this node is on another commit than the one given; the Mac, which has
+#                                  both, says whether that matters (verify-fleet.sh, commit_check)
 set -uo pipefail
 
 SHA="${1:-}"
@@ -15,6 +17,34 @@ ROOT="${PURRBREWS_ROOT:-/opt/purrbrews}"
 out() { printf '@@check|%s|%s|%s|%s\n' "$1" "$2" "$3" "$4"; }
 short() { printf '%s' "${1:0:7}"; }
 repo_of() { local i="${1%@*}"; i="${i%:*}"; printf '%s' "${i##*/}"; }   # ghcr.io/a/b:1@sha256:.. → b
+
+# image_differs <container> <image as docker ps names it> <pin>: prints why and succeeds only when the
+# container really runs something other than the pin. docker ps names an image by repo:tag even when the
+# container was made from repo:tag@sha256:…, so a pin with a digest is compared by content: the image
+# the container runs against the pin's image ID, then against the digests that image was pulled as.
+image_differs() {
+  local name="$1" image="$2" pin="$3" want have pin_id digests digest got=''
+  if [[ "$pin" != *@sha256:* ]]; then
+    printf '%s runs %s:%s but git pins %s' "$name" "$(repo_of "$image")" "${image##*:}" "${pin##*/}"
+    return 0
+  fi
+  want="${pin##*@}"
+  have="$(sudo docker inspect -f '{{.Image}}' "$name" 2>/dev/null || true)"
+  if [[ -n "$have" ]]; then
+    pin_id="$(sudo docker image inspect -f '{{.Id}}' "$pin" 2>/dev/null || true)"
+    [[ -n "$pin_id" && "$pin_id" == "$have" ]] && return 1
+    digests="$(sudo docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$have" 2>/dev/null || true)"
+    while IFS= read -r digest; do
+      [[ -n "$digest" && "${digest##*@}" == "$want" && "$(repo_of "$digest")" == "$(repo_of "$pin")" ]] && return 1
+    done <<< "$digests"
+    got="$(sed -n 's/.*@//p' <<< "$digests" | head -n1)"
+    got="${got:-$have}"
+  fi
+  pin="${pin##*/}"; image="${image%@*}"
+  printf '%s runs %s:%s at %s but git pins %s at %s' "$name" "$(repo_of "$image")" "${image##*:}" \
+    "$(digest_short "$got")" "${pin%@*}" "$(digest_short "$want")"
+}
+digest_short() { if [[ -n "$1" ]]; then printf '%s' "${1:0:19}"; else printf 'an image docker could not name'; fi; }   # sha256: and 12
 
 # ── which node ───────────────────────────────────────────────────────────────
 NODE="$(sed -n 's/^NODE=//p' "$ROOT/.env" 2>/dev/null | tail -n1 | tr -d "\"'")"
@@ -27,7 +57,7 @@ if [[ ! -f "$ROOT/nodes/$NODE/node.conf" ]]; then out node checkout FAIL "$ROOT/
 head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
 if [[ -z "$SHA" ]]; then out node commit WARN "no commit to compare with; on $(short "$head")"
 elif [[ "$head" == "$SHA" ]]; then out node commit PASS "on $(short "$SHA")"
-else out node commit FAIL "on $(short "$head"), not $(short "$SHA"): update-fleet.sh hasn't finished here"; fi
+else printf '@@behind|%s\n' "$head"; fi   # verify-fleet.sh judges it: the node may not have fetched $SHA
 if [[ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
   out node "local edits" FAIL "files in git were edited on the node: git -C $ROOT status"
 else
@@ -75,7 +105,7 @@ for app in "${APPS[@]}"; do
     grep -qxF "$image" <<< "$pins" && continue
     while IFS= read -r pin; do
       [[ "$(repo_of "$pin")" == "$(repo_of "$image")" ]] || continue
-      bad="$bad $name runs $(repo_of "$image"):${image##*:} but git pins ${pin##*/};"
+      why="$(image_differs "$name" "$image" "$pin")" && bad="$bad $why;"
       break
     done <<< "$pins"
   done <<< "$rows"
@@ -132,14 +162,21 @@ fw="$(sudo ufw status 2>/dev/null | head -n1 || true)"
 if [[ "$fw" == 'Status: active' ]]; then out firewall ufw PASS "active"
 elif [[ -n "$fw" ]]; then out firewall ufw FAIL "$fw"
 else out firewall ufw FAIL "ufw gave no status"; fi
-# Rules no app asks for any more, by update-node.sh's own rule at the commit (its functions only, no main)
-if [[ -n "$SHA" ]] && git -C "$ROOT" cat-file -e "$SHA:scripts/update-node.sh" 2>/dev/null; then
-  stale="$( (r="$ROOT"; n="$NODE"
+# Rules no app asks for any more, by update-node.sh's own rule at the commit (its functions only, no main).
+# A node that hasn't fetched the commit yet is judged at its own HEAD, and the line says so.
+at="$SHA"; as_of=''
+if [[ -n "$SHA" ]] && ! git -C "$ROOT" cat-file -e "$SHA^{commit}" 2>/dev/null; then
+  at="$head"; as_of=" (as of $(short "$head"); this node hasn't fetched $(short "$SHA"))"
+fi
+if [[ -n "$at" ]] && git -C "$ROOT" cat-file -e "$at:scripts/update-node.sh" 2>/dev/null; then
+  stale="$( (r="$ROOT"; n="$NODE"; c="$at"
              # shellcheck source=/dev/null
-             source <(git -C "$r" show "$SHA:scripts/update-node.sh" | sed '$d')
+             source <(git -C "$r" show "$c:scripts/update-node.sh" | sed '$d')
              set +e; ROOT="$r"; NODE="$n"; trap - EXIT ERR HUP INT TERM
-             stale_rules "$SHA") 2>/dev/null | grep -E '^[0-9]+ ' || true)"
-  if [[ -z "$stale" ]]; then out firewall "old rules" PASS "none left"
-  else out firewall "old rules" WARN "$(wc -l <<< "$stale" | tr -d ' ') no app asks for any more: update-fleet.sh --apply --prune-firewall removes them"; fi
+             stale_rules "$c") 2>/dev/null | grep -E '^[0-9]+ ' || true)"
+  if [[ -z "$stale" ]]; then out firewall "old rules" PASS "none left$as_of"
+  else out firewall "old rules" WARN "$(wc -l <<< "$stale" | tr -d ' ') no app asks for any more$as_of: update-fleet.sh --apply --prune-firewall removes them"; fi
+elif [[ -n "$at" ]]; then
+  out firewall "old rules" SKIP "update-node.sh isn't in this checkout at ${at:0:7}, so there is no rule to count them by"
 fi
 exit 0
