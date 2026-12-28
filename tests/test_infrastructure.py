@@ -873,7 +873,7 @@ class Secrets(unittest.TestCase):
         root, directory = self.generate('percolator')
         authelia = self.env(app('authelia', root) / 'secrets.env.local')
         hashes = [k for k in authelia if k.endswith('_OIDC_CLIENT_SECRET_HASH')]
-        self.assertGreaterEqual(len(hashes), 8)
+        self.assertGreaterEqual(len(hashes), 7)  # 8 until Actual Budget's client left (2026-12-28)
         for key in hashes:
             plain_key = key[:-len('_HASH')]
             with self.subTest(key=key):
