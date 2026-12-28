@@ -138,7 +138,7 @@ No names in this repo: they stay in `/srv/data/luwak/people`, which the nightly 
 ## Is it working?
 
 ```bash
-curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.3.1"}
+curl -s localhost:8791/healthz                       # {"ok":true,"version":"0.4.0"}
 sudo docker logs luwak --tail 20
 ```
 
