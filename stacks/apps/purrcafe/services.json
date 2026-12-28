@@ -3,7 +3,6 @@
   {"name":"Files","group":"Everyday","host":"opencloud"},
   {"name":"Passwords","group":"Everyday","host":"vault"},
   {"name":"Documents","group":"Everyday","host":"paperless"},
-  {"name":"Budget","group":"Home","host":"actualbudget"},
   {"name":"Money","group":"Home","host":"tabbytally"},
   {"name":"Recipes","group":"Home","host":"mealie"},
   {"name":"To-do lists","group":"Home","host":"vikunja"},

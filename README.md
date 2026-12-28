@@ -8,14 +8,13 @@ ones that run at home. This repository holds the Docker Compose stacks, the
 scripts that run them the same way on every machine, and the record of why
 things are the way they are.
 
-> **Being rebuilt (November 2026).** The fleet moved house, lost its GPU
-> workstation, and is being brought back up on a new network with the repo
-> reorganised by stack instead of by node. The code here passes its offline
-> tests but has not run on a machine since the move.
-> [`docs/migration-plan.md`](docs/migration-plan.md) is the order of work;
-> [`runbook.md`](runbook.md) has the decisions and what is still open. The
-> fleet as it was is under [`deprecated/`](deprecated/ABOUT.md) and at tag
-> `freeze-2026-10`.
+> **Rebuilt (December 2026).** The fleet moved house in November and lost its
+> GPU workstation, so it came back up on a new network with the repo
+> reorganised by stack instead of by node. Since 27 December four nodes (sieve,
+> percolator, cellar and grinder) run from this repo; mochaPot is still to be
+> installed. The repo takes fixes only while that settles, and
+> [`runbook.md`](runbook.md) lists what is still open. The fleet as it was is
+> under [`deprecated/`](deprecated/ABOUT.md) and at tag `freeze-2026-10`.
 
 ## How it fits together
 
@@ -46,10 +45,10 @@ Nodes are named after coffee gear. Hardware and rooms: [`docs/hardware.md`](docs
 | Node | Address | Machine | Role |
 |---|---|---|---|
 | [`sieve`](nodes/sieve/README.md) | 192.168.1.10 | ThinkCentre, by the router | Pi-hole DNS and DHCP, Unbound, the Cloudflare tunnel, ntfy, Gatus, Speedtest Tracker |
-| [`percolator`](nodes/percolator/README.md) | 192.168.1.11 | ThinkCentre | Traefik, CrowdSec, LLDAP, Authelia, and the household apps (Vaultwarden, Radicale, Mealie, Vikunja, Actual Budget, FreshRSS, meowGram) |
+| [`percolator`](nodes/percolator/README.md) | 192.168.1.11 | ThinkCentre | Traefik, CrowdSec, LLDAP, Authelia, and the household apps (Vaultwarden, Radicale, Mealie, Vikunja, FreshRSS, meowGram) |
 | [`cellar`](nodes/cellar/README.md) | 192.168.1.12 | ThinkCentre | Backups and their repository, Komodo, the Scrutiny hub, Home Assistant, ESPHome |
 | [`mochaPot`](nodes/mochaPot/README.md) | 192.168.1.13 | Laptop with a touchscreen | Music Assistant, the second Pi-hole, the wall screen; Karakeep, FitTrackee, Traccar (optional, not up yet) |
-| [`grinder`](nodes/grinder/README.md) | 192.168.1.14 | HP x360 | Immich and its machine learning, OpenCloud, Paperless-ngx; n8n, pgvector, LiteLLM (a cloud model behind one address), Open WebUI |
+| [`grinder`](nodes/grinder/README.md) | 192.168.1.14 | HP x360 | Immich and its machine learning, OpenCloud, Paperless-ngx; pgvector, LiteLLM (a cloud model behind one address), Open WebUI |
 
 Every node also runs its own Traefik, a Komodo agent and a Scrutiny collector.
 
@@ -109,3 +108,9 @@ changed, pushed or touched on a node without asking.
 python3 -m unittest discover -s tests      # or: python3 -m pytest tests
 python3 scripts/fleet.py validate
 ```
+
+## How this was built
+
+I wrote the specs and the rules in [`AGENTS.md`](AGENTS.md); Claude Code wrote
+most of the code on branches, and every change reached `main` through a pull
+request that I reviewed and merged.

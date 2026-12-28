@@ -127,7 +127,6 @@ with a new one instead, the data stays unreadable.
 
 | Secret | Where | Lose it and |
 |---|---|---|
-| `N8N_ENCRYPTION_KEY` | grinder/n8n | every stored credential in n8n is unreadable |
 | `AUTHELIA_STORAGE_ENCRYPTION_KEY` | percolator/authelia | every 2FA device has to be enrolled again |
 | `LLDAP_KEY_SEED`, `LLDAP_JWT_SECRET` | percolator/lldap | the seed makes LLDAP's server key: every user's password stops working |
 | `PAPERLESS_SECRET_KEY` | grinder/paperless | sessions and signed links |
@@ -136,7 +135,6 @@ with a new one instead, the data stays unreadable.
 | `KOMODO_DATABASE_PASSWORD`, `KOMODO_JWT_SECRET` | cellar/komodo | Komodo's database and sessions |
 | `OPENCLOUD_JWT_SECRET`, `OPENCLOUD_TRANSFER_SECRET`, `OPENCLOUD_MACHINE_AUTH_API_KEY`, `OPENCLOUD_SYSTEM_USER_API_KEY`, `OPENCLOUD_URL_SIGNING_SECRET` | grinder/opencloud | restore with its generated config and data |
 | `CAFE_APP_ENCRYPTION_KEY` | percolator/purrcafe | saved mailboxes can't be read |
-| `CAFE_ACTUAL_ENCRYPTION_PASSWORD` | percolator/purrcafe | the budget file's end-to-end encryption password, if it has one: lose it and the budget can't be opened |
 
 OpenCloud also requires the matching whole `opencloud/config` and `opencloud/data`
 restic restore. Its generated `opencloud.yaml` holds internal IDM passwords,

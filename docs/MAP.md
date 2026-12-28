@@ -35,7 +35,7 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | percolator | .11 | Ingress and identity (Traefik, Authelia, LLDAP), the household apps | [nodes/percolator](../nodes/percolator/README.md) |
 | cellar | .12 | Backup hub and repository, Scrutiny hub, Komodo, Home Assistant, ESPHome | [nodes/cellar](../nodes/cellar/README.md) |
 | mochaPot | .13 | Music Assistant, secondary Pi-hole, kiosk | [nodes/mochaPot](../nodes/mochaPot/README.md) |
-| grinder | .14 | Photos, files, documents (Immich and its ML, OpenCloud, Paperless); automation and AI: n8n, pgvector, LiteLLM, Open WebUI | [nodes/grinder](../nodes/grinder/README.md) |
+| grinder | .14 | Photos, files, documents (Immich and its ML, OpenCloud, Paperless); automation and AI: pgvector, LiteLLM, Open WebUI | [nodes/grinder](../nodes/grinder/README.md) |
 
 ## Stack groups
 
@@ -46,7 +46,7 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | [`mail`](../stacks/mail) | The relay to Purelymail |
 | [`apps`](../stacks/apps) | What the household opens: passwords, files, calendars, photos, documents, recipes, tasks, budget, chat, feeds, bookmarks, tracking |
 | [`home`](../stacks/home) | Home Assistant, Music Assistant, ESPHome, the kiosk |
-| [`automation`](../stacks/automation) | n8n, pgvector, the embedding worker, pourOver |
+| [`automation`](../stacks/automation) | pgvector, the embedding worker, pourOver |
 | [`ai`](../stacks/ai) | LiteLLM, Open WebUI, Immich's machine learning |
 | [`monitoring`](../stacks/monitoring) | Gatus, ntfy, Speedtest Tracker |
 | [`fleet-management`](../stacks/fleet-management) | Komodo and its agent, Scrutiny and its collector, persianPerch |
@@ -63,7 +63,6 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | Documents | Paperless-ngx | grinder |
 | Tasks | Vikunja | percolator |
 | Recipes | Mealie | percolator |
-| Budget | Actual Budget | percolator |
 | Chat | meowGram (own repo) | percolator |
 | Household dashboard | purrCafe (own repo) | percolator |
 | Links, read-later | Karakeep | mochaPot (optional) |
@@ -71,7 +70,6 @@ _Last updated: 2026-11-16 (the rebuild after the move)_
 | Capture into those notes: voice, files, text | meowmery | grinder (optional) |
 | Money: a ledger from bank alert emails | tabbyTally | grinder (optional) |
 | Answers from the owner's notes | luwak, in Open WebUI | grinder (optional) |
-| Automations and their vectors | n8n, pgvector | grinder |
 | Home automation | Home Assistant | cellar |
 | Backups | restic repository, database dumps | cellar, with copies on Google Drive and two offline disks (planned) |
 

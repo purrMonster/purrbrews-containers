@@ -20,8 +20,9 @@ compose file from `ntfy/secrets.env.local` and applied on each start.
 |---|---|---|---|
 | `barista` (`NTFY_ADMIN_USER`) | admin | everything | your phones and browser |
 | `gatus` | user | write-only to `purrbrews-alerts`, by token | Gatus |
+| `luwak` | user | write-only to `luwak-briefing`, by token | luwak's 08:00 briefing on grinder; the token is carried there by `scripts/update-fleet.sh` |
 
-`./setup-secrets.sh` creates the passwords and Gatus's token (`secrets.conf`),
+`./setup-secrets.sh` creates the passwords and Gatus's and luwak's tokens (`secrets.conf`),
 bcrypt-hashes the passwords with ntfy's own hasher (`sudo docker run … ntfy user hash`),
 and `secrets.hook` assembles the three lists ntfy reads. Only the hashes reach ntfy.
 
@@ -51,6 +52,7 @@ sudo docker run --rm --network proxy curlimages/curl -s \
 ## Adding someone
 
 Accounts are declarative, so a user is added through config, not `ntfy user add`.
+`luwak` is built in now: don't also add it here (if it's already here, the built-in one is left out).
 Put your additions in the `NTFY_EXTRA_*` lines of `ntfy/secrets.env.local`. That
 script keeps them and appends them to what ntfy reads; the `NTFY_AUTH_*` lines are
 rebuilt on every run.
