@@ -156,6 +156,15 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — tabbyTally 0.8.1: its messages can go to a meowGram group
+
+**What.** The pin moves from 0.8.0 to 0.8.1 (`sha256:b11fccea…`, the digest its v0.8.1 release run pushed, read again from GHCR), and its worker gets `MEOWGRAM_CHANNEL` from a new optional question, `TABBYTALLY_MEOWGRAM_CHANNEL`. README "Messages" says how.
+**Why.** 0.8.1 (tabbyTally PR 17, meowGram issue 76) can send its messages to one meowGram group instead of the lounge, once `toyger` is in that group. Blank keeps the lounge, so nothing changes until it's set.
+**Evidence.** tabbyTally's CI and release run for v0.8.1 passed; the digest in the release log matches GHCR's for `0.8.1`, read the same way as 0.8.0's, which matches the old pin. Fleet tests: 195 passed, 9 skipped; as root 159 passed, 45 skipped.
+**Not checked.** grinder; a real group.
+**How to undo.** From the Mac `./scripts/update-fleet.sh --back --node grinder`, or pin 0.8.0 again: 0.8.1 has no migration, and 0.8.0 ignores `MEOWGRAM_CHANNEL`.
+**Where we stopped / next step.** Owner merges, then one Mac run with the rest of today's merges; the group comes after the bots are on (meowGram README, "Bots").
+
 ## 2026-12-28 — pourOver's bot in meowGram (issue 76 in meowGram), on top of the bots entry below
 
 **What.** pourOver gets its own bot, `bengal` (`service_accounts`, `meowgram_bot_accounts`), with an avatar, a row in the LLDAP README and a step in meowGram's "Bots". pourOver's four meowGram questions now say what to answer (`https://meow.` and the domain, `bengal`, the group blank), and its README step 4 says how to be asked again when they were answered blank before.

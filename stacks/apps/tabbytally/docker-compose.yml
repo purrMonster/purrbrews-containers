@@ -10,7 +10,7 @@
 #
 # Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
 x-app: &app
-  image: ghcr.io/purrmonster/tabbytally:0.8.0@sha256:c9d34742dd20036fb7abd16b96c5f710dad782914ee7e7513d1bfac9838111f6
+  image: ghcr.io/purrmonster/tabbytally:0.8.1@sha256:b11fccea7ca153401324fa6bae4557e6e98b5afc405ccb0af438a838e1475421
 x-hardened: &hardened
   <<: *app
   restart: unless-stopped
@@ -107,6 +107,8 @@ services:
       MEOWGRAM_URL: ${TABBYTALLY_MEOWGRAM_USER:+https://meow.${DOMAIN}}
       MEOWGRAM_USER: ${TABBYTALLY_MEOWGRAM_USER:-}
       MEOWGRAM_PASSWORD: ${TABBYTALLY_MEOWGRAM_PASSWORD:-}
+      # A meowGram group's id: the messages go there instead of the lounge (README, "Messages"). Blank: the lounge.
+      MEOWGRAM_CHANNEL: ${TABBYTALLY_MEOWGRAM_CHANNEL:-}
       WEB_URL: https://tabbytally.${DOMAIN}
     volumes:
       - ${DATA_DIR:?}/tabbytally/keys/worker:/keys:ro

@@ -57,7 +57,12 @@ lounge, where the household reads it: a name, a count and a link, never a shop o
 
 Each person switches the messages on under Settings, Reminders. They come between 8:00 and 23:00.
 
-A question answered blank counts as answered. To be asked again, delete both `TABBYTALLY_MEOWGRAM_` lines from this folder's
+**To a private group instead of the lounge** (0.8.1 or newer): in meowGram, add `toyger` to the group, then set
+`TABBYTALLY_MEOWGRAM_CHANNEL` in this folder's `secrets.env.local` to the group's id and run
+`./compose.sh tabbytally up -d --wait`. The text stays the same, a name and a count, because a group's members can change.
+Until `toyger` is in the group, Settings, Reminders shows the messages as refused, and they're tried again.
+
+A question answered blank counts as answered. To be asked again, delete the `TABBYTALLY_MEOWGRAM_` lines from this folder's
 `secrets.env.local` and run the same two commands. Answering blank then is also how to switch the messages off for everyone.
 
 ## Is it working?
