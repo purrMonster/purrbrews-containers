@@ -4,7 +4,7 @@ Scanned and emailed documents: OCR, tags, full-text search.
 
 | | |
 |---|---|
-| Images | `ghcr.io/paperless-ngx/paperless-ngx:3.1.3`, `postgres:18`, `valkey/valkey:9.1.2-alpine` (task broker, required) |
+| Images | `ghcr.io/paperless-ngx/paperless-ngx:3.1.3`, `postgres:18`, `valkey/valkey:9.2.2-alpine` (task broker, required) |
 | URL | `https://paperless.${DOMAIN}` |
 | Data | `/srv/data/paperless/{data,media,export,consume}`, `/srv/data/paperless/{postgres,valkey}` |
 | Secrets | `PAPERLESS_ADMIN_PASSWORD`, `PAPERLESS_SECRET_KEY`, `PAPERLESS_DB_PASSWORD`, `PAPERLESS_OIDC_CLIENT_SECRET` |

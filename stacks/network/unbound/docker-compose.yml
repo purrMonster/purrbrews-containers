@@ -11,7 +11,7 @@
 # sieve by construction, rather than by firewall rule or port remap.
 services:
   unbound:
-    image: klutchell/unbound:main@sha256:5af26c41f24021dc58a19dd641b09f008a66b90229723117c085293429c684f5
+    image: klutchell/unbound:main@sha256:c158c22f6e3de5a0d8216eb890f351e83cf67eb451236dbf9c9990f8e9515aef
     container_name: unbound
     networks:
       dns:

@@ -53,7 +53,7 @@ services:
     # restarts forever. Same major as before, so the data directory carries over.
     # The image creates the extension only on a fresh data directory; an existing
     # one needs `CREATE EXTENSION postgis` once (runbook, 2026-09-26).
-    image: postgis/postgis:16-3.7@sha256:598aed6d6c562b21e071701e6f8ac3092eece7ae332418347025f9e38bcb351f  # checked 2026-09-26
+    image: postgis/postgis:16-3.7@sha256:7c8b8ae51a120441fc62a8ff5a3109dd9d8f5f118394092b43d35615bc42bfbf  # checked 2026-09-26
     container_name: postgres-fittrackee
     environment:
       POSTGRES_USER: ${FITTRACKEE_DB_USERNAME}

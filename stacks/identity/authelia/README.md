@@ -6,7 +6,7 @@ Traefik dashboard here, and the admin UIs on other nodes. Accounts come from LLD
 
 | | |
 |---|---|
-| Images | `authelia/authelia:4.39.27`, `redis:8.8.2-alpine` (sessions, private) |
+| Images | `authelia/authelia:4.39.27`, `redis:8.12.2-alpine` (sessions, private) |
 | URL | `https://authelia.${DOMAIN}` |
 | Ports | `9091`, UFW-limited to `FORWARD_AUTH_CLIENTS` (other nodes' Traefik) |
 | Data | `/srv/data/authelia/data` (SQLite: 2FA devices, consents), `/srv/data/authelia/redis` |
