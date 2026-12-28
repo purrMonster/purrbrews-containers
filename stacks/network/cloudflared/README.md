@@ -55,9 +55,7 @@ also has four mochaPot apps (karakeep, fittrackee, traccar, music) that aren't l
 yet, since mochaPot isn't built. tabbytally, meowmery, git (Forgejo), n8n, ESPHome,
 Speedtest and the admin-only hosts stay off the tunnel (the template says why).
 
-To add one, for any app on another node:
-
-Apps on other nodes go to **that node's** Traefik:
+To add one: apps on other nodes go to **that node's** Traefik:
 
 | Hostname | Service | Additional settings → TLS |
 |---|---|---|

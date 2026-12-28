@@ -156,6 +156,8 @@ moved to purrNet. Every row is also in `config/config.yml.template`; the templat
 live. Fleet tests (as root): 155 passed, 45 skipped.
 **Not checked.** The dashboard today. Done when the owner sees no route there that the table lacks, and none
 in the table that the dashboard lacks.
+Also open from 2026-12-27: homepage and actualbudget were seen in the dashboard but not loaded from outside,
+and the zone's DNS record count went from 26 to 27 that afternoon without anyone saying which record was added.
 **How to undo.** Revert the commit.
 **Where we stopped / next step.** Owner compares the table with the dashboard and merges.
 — Claude
