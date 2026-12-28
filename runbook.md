@@ -169,6 +169,22 @@ read in the cloudflared README.
 **Not checked.** Any node. The items still open need their own issues; proposed to the owner, not opened.
 **How to undo.** Revert the commit.
 **Where we stopped / next step.** Owner says which open items become issues; then each line gets its number.
+## 2026-12-28 — cloudflared README matches the live tunnel (issue 204)
+
+**What.** `stacks/network/cloudflared/README.md` now names the tunnel purrNet (it said sieve), lists all 16
+live routes with their service, Origin Server Name and node (it listed only ntfy), says each needs a proxied
+DNS record, and has the current image (2026.12.2; it said 2026.9.1). Docs only.
+**Why.** Requirements list #13 (owner, 2026-12-27): a rebuilt tunnel is recreated from this table.
+**Evidence.** The routes are the dashboard as read in a browser on 2026-12-27 (that task's notes): 16 routes,
+all with an Origin Server Name except ntfy; cafe, vikunja and chat got DNS records then and ntfy's record was
+moved to purrNet. Every row is also in `config/config.yml.template`; the template's four mochaPot routes aren't
+live. Fleet tests (as root): 155 passed, 45 skipped.
+**Not checked.** The dashboard today. Done when the owner sees no route there that the table lacks, and none
+in the table that the dashboard lacks.
+Also open from 2026-12-27: homepage and actualbudget were seen in the dashboard but not loaded from outside,
+and the zone's DNS record count went from 26 to 27 that afternoon without anyone saying which record was added.
+**How to undo.** Revert the commit.
+**Where we stopped / next step.** Owner compares the table with the dashboard and merges.
 — Claude
 
 ## 2026-12-28 — Immich 3.4.1 → 4.0.1 checked against upstream's v4 notes (PR 180)
