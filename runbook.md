@@ -150,7 +150,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [x] W5: the payload's `tailnet` step, and the Remote Desktop grant out of `tailscale/policy.hujson` (2026-11-18 entry). Tested against stand-in commands; not run on a machine
 - [ ] Tailnet, phase 10: the policy pasted and split DNS set in the admin console, then each node `--only tailnet`, americano and the phone; the checks in tailscale/README.md, "Is it working?" (owner)
 - [ ] Cloudflare tunnel routes in one pass; then the visitor-address check
-  2026-12-28: routes done in the dashboard on 2026-12-27 (16 routes, each loaded from outside; listed in `stacks/network/cloudflared/README.md`). Left: the visitor-address check
+  2026-12-28: routes done in the dashboard on 2026-12-27 (16 routes, listed in `stacks/network/cloudflared/README.md` once PR #223 is in). 14 loaded from outside that day; homepage and actualbudget weren't tried. Left: the visitor-address check
 - [ ] Two-factor in Authelia once every account has enrolled
   2026-12-28: PR #165 is ready and held until every account has enrolled (owner). More urgent now that the tunnel is live
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
