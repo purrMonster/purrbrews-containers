@@ -156,6 +156,15 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — pourOver 0.1.3 pinned: groups in meowGram, off until the bots are on
+
+**What.** The pin moves from 0.1.2 to 0.1.3 (`sha256:85d58678…`, the digest its v0.1.3 release run pushed, read again from GHCR).
+**Why.** 0.1.3 (pourOver PR 22, meowGram issue 76) reads meowGram's lounge and every group its bot is added to, and answers in the same chat. With pourOver's meowGram questions still blank, as now, nothing changes in what it does: the bot stays off. At start it adds one column to its outbox table; 0.1.2 ignores it. Separate from PR 230 (the bots), which waits for tabbyTally 0.8.0.
+**Evidence.** pourOver's CI and release run for v0.1.3 passed; the digest in the release log matches GHCR's for `0.1.3`, read the same way as 0.1.2's, which matches the old pin. Fleet tests: 194 passed, 9 skipped; as root 158 passed, 45 skipped.
+**Not checked.** grinder.
+**How to undo.** From the Mac `./scripts/update-fleet.sh --back --node grinder`, or pin 0.1.2 again; its database still works with 0.1.2.
+**Where we stopped / next step.** Owner merges and updates grinder (pourOver only, or with the next rollout). The bot comes with PR 230.
+
 ## 2026-12-28 — tabbyTally 0.6.1: payments get sorted again
 
 **What.** The pin moves from 0.6.0 to 0.6.1, the digest the release run published and tested.
