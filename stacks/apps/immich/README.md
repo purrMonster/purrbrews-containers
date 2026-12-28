@@ -4,9 +4,9 @@ Photo and video library with phone backup, sharing, face recognition and search.
 
 | | |
 |---|---|
-| Images | `ghcr.io/immich-app/immich-server:v3.2.1`, `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0`, `valkey/valkey:9.2.2-alpine` |
+| Images | `ghcr.io/immich-app/immich-server:v4.0.1`, `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0`, `valkey/valkey:9.2.2-alpine` |
 | URL | `https://immich.${DOMAIN}` |
-| Data | `/srv/data/immich/library` (originals, thumbnails, encoded video), `/srv/data/immich/postgres` |
+| Data | `/srv/data/immich/library` (originals, thumbnails, encoded video), `/srv/data/immich/postgres`, `/srv/data/immich/cache` (from 4.0: files Immich downloads again, not backed up) |
 | Secrets | `IMMICH_DB_PASSWORD`, `IMMICH_OIDC_CLIENT_SECRET` |
 | Node | grinder (moved from percolator, 2026-11-23) |
 | Depends on | `../../ai/immich-ml` on the same node (optional); percolator's Authelia (OIDC) and mail relay |
@@ -32,6 +32,11 @@ sudo install -m 0644 /tmp/ca.crt /srv/data/mail-relay/tls-public/ca.crt
 2. *Administration → Settings → Authentication Settings → OAuth*:
    - Issuer URL `https://authelia.${DOMAIN}`
    - Client ID `immich`, Client Secret = `IMMICH_OIDC_CLIENT_SECRET` from `immich/secrets.env.local`
+     on grinder. Immich keeps it in its own settings, not its environment, so this is
+     the one paste. The value is made on percolator next to Authelia's hash and
+     carried here by `scripts/update-fleet.sh`; after a run that carried a new one
+     ("values carried between nodes"), paste it here again. To show it on grinder:
+     `grep '^IMMICH_OIDC_CLIENT_SECRET=' /opt/purrbrews/stacks/apps/immich/secrets.env.local | cut -d= -f2`
    - Scope `openid email profile`, Token endpoint auth method `client_secret_basic`
    - Button text `Login with Authelia`
    - *Auto register*: on if household members should get accounts on first sign-in

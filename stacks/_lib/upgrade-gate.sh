@@ -19,6 +19,10 @@
 # number, for apps where the reviewed gate is per major (OpenCloud).
 #
 # Direct `docker compose` bypasses this, as it bypasses every compose.sh check.
+#
+# PURRBREWS_GATE_CHECK=1 answers the same question without writing the record:
+# scripts/update-node.sh asks it before pulling, so a closed gate holds the app
+# instead of failing halfway through a rollout.
 set -euo pipefail
 
 app_dir="${1:?usage: upgrade-gate.sh <app dir> <DATA_DIR> <existing data> <KEY> <image> [major]}"
@@ -46,6 +50,7 @@ SUDO=()
 # acknowledged upgrade; a redeploy of that same version then needs nothing.
 marker="$(dirname "$data_dir/$existing")/.upgrade-gate-$key"
 record() {
+  [[ -z "${PURRBREWS_GATE_CHECK:-}" ]] || return 0
   "${SUDO[@]}" test -d "$(dirname "$marker")" || return 0
   printf '%s\n' "$version" | "${SUDO[@]}" tee "$marker" >/dev/null
 }

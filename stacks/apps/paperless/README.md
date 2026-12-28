@@ -54,6 +54,11 @@ Scanned and emailed documents: OCR, tags, full-text search.
   it before each `up` from the host's roots and the copied `ca.crt`
   (`../../mail/mail-relay/README.md`, "Another node's app"); without that copy
   it refuses to start.
+- **The OIDC client secret is made on percolator,** next to Authelia's hash, and
+  carried here by `scripts/update-fleet.sh`, which restarts Paperless. A value made on
+  grinder never matched that hash: Authelia's button then ended at the callback with
+  "An error occurred while attempting to login via your social network account"
+  (2026-12-27). The `admin` login is the break-glass while it's broken.
 - **Sign-in needs LAN DNS on grinder:** Authelia is on percolator, reached
   through Pi-hole's record (`dig authelia.${DOMAIN}` on grinder).
 - **Back up with the exporter** as well as the database:

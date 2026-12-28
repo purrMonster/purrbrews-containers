@@ -3,8 +3,8 @@
 # directly, and every other node's scrutiny-collector posts here.
 #
 # No login of its own at all. Through Traefik it sits behind Authelia; the
-# published port is only as private as the LAN. I've accepted that for a
-# page of disk temperatures.
+# published port only lets the four collectors in (see firewall), because a
+# page with no login shouldn't be open to every device on the house Wi-Fi.
 #
 # Image: ghcr.io/analogj/scrutiny (omnibus) (GHCR only; the Docker Hub
 # copies are third-party mirrors). Not `latest-omnibus`, which upstream calls
@@ -17,7 +17,7 @@ services:
       - SYS_RAWIO   # smartctl on SATA (the HDD)
       - SYS_ADMIN   # smartctl on NVMe
     # The collectors on other nodes post here directly, and it's the way in
-    # when Traefik is down. firewall limits it to the LAN.
+    # when Traefik is down over an SSH tunnel. firewall limits it to the collectors.
     ports:
       - "8080:8080"
     labels:

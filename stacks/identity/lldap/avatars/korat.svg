@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- korat: Authelia's LDAP bind account. A Korat (the Thai good-luck cat:
+       silver-tipped blue coat, heart-shaped face, green eyes) holding a brass
+       key, because its one job is letting people back in (password reset). -->
+  <!-- background -->
+  <rect width="512" height="512" fill="#2f4858"/>
+  <circle cx="256" cy="256" r="236" fill="#3e6274"/>
+
+  <!-- body / shoulders -->
+  <ellipse cx="256" cy="500" rx="190" ry="130" fill="#7b8794"/>
+  <ellipse cx="256" cy="476" rx="78" ry="56" fill="#8e9aa6"/>
+
+  <!-- head: heart-shaped, wide brow narrowing to the chin -->
+  <path d="M256 412 C196 400 118 344 112 262 C106 186 160 128 256 128 C352 128 406 186 400 262 C394 344 316 400 256 412 Z" fill="#8593a0"/>
+  <!-- the heart's top: two brow curves meeting in a dip -->
+  <path d="M256 150 C236 128 196 126 176 146 C196 140 230 146 256 170 C282 146 316 140 336 146 C316 126 276 128 256 150 Z" fill="#76838f"/>
+
+  <!-- ears: large, tall, rounded tips, set high -->
+  <path d="M132 210 Q120 120 150 76 Q196 104 214 150 Z" fill="#8593a0"/>
+  <path d="M380 210 Q392 120 362 76 Q316 104 298 150 Z" fill="#8593a0"/>
+  <path d="M146 192 Q140 128 156 96 Q186 118 198 152 Z" fill="#c9a3a8"/>
+  <path d="M366 192 Q372 128 356 96 Q326 118 314 152 Z" fill="#c9a3a8"/>
+
+  <!-- silver tipping on the coat -->
+  <g fill="#c7d0d8" opacity="0.55">
+    <circle cx="176" cy="196" r="4"/><circle cx="198" cy="182" r="3"/><circle cx="220" cy="172" r="4"/>
+    <circle cx="292" cy="172" r="4"/><circle cx="314" cy="182" r="3"/><circle cx="336" cy="196" r="4"/>
+    <circle cx="150" cy="268" r="3"/><circle cx="362" cy="268" r="3"/>
+    <circle cx="164" cy="300" r="4"/><circle cx="348" cy="300" r="4"/>
+  </g>
+
+  <!-- muzzle -->
+  <ellipse cx="232" cy="330" rx="40" ry="30" fill="#9aa7b3"/>
+  <ellipse cx="280" cy="330" rx="40" ry="30" fill="#9aa7b3"/>
+
+  <!-- eyes: big, round, peridot green -->
+  <circle cx="200" cy="256" r="40" fill="#f4f1e8"/>
+  <circle cx="312" cy="256" r="40" fill="#f4f1e8"/>
+  <circle cx="200" cy="258" r="32" fill="#7fb24a"/>
+  <circle cx="312" cy="258" r="32" fill="#7fb24a"/>
+  <ellipse cx="200" cy="260" rx="10" ry="22" fill="#1d1d1f"/>
+  <ellipse cx="312" cy="260" rx="10" ry="22" fill="#1d1d1f"/>
+  <circle cx="211" cy="244" r="7" fill="#ffffff"/>
+  <circle cx="323" cy="244" r="7" fill="#ffffff"/>
+
+  <!-- nose (blue-grey leather) and mouth -->
+  <path d="M244 310 L268 310 L256 324 Z" fill="#5f6b78"/>
+  <path d="M256 324 Q256 340 240 344" fill="none" stroke="#4b5560" stroke-width="5" stroke-linecap="round"/>
+  <path d="M256 324 Q256 340 272 344" fill="none" stroke="#4b5560" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- whiskers -->
+  <g stroke="#f8f9fa" stroke-width="3" stroke-linecap="round" opacity="0.9">
+    <path d="M192 330 L118 316"/>
+    <path d="M192 340 L114 342"/>
+    <path d="M194 350 L122 366"/>
+    <path d="M320 330 L394 316"/>
+    <path d="M320 340 L398 342"/>
+    <path d="M318 350 L390 366"/>
+  </g>
+
+  <!-- the prop: an old brass key, held across the chest -->
+  <g transform="translate(256 452) rotate(-12)">
+    <circle cx="-62" cy="0" r="26" fill="none" stroke="#c8a24a" stroke-width="12"/>
+    <circle cx="-62" cy="0" r="9" fill="#c8a24a"/>
+    <rect x="-38" y="-6" width="118" height="12" rx="4" fill="#c8a24a"/>
+    <rect x="58" y="4" width="10" height="22" rx="2" fill="#c8a24a"/>
+    <rect x="72" y="4" width="8" height="15" rx="2" fill="#c8a24a"/>
+    <rect x="-38" y="-6" width="118" height="12" rx="4" fill="none" stroke="#8a6d2c" stroke-width="2"/>
+  </g>
+</svg>

@@ -9,14 +9,16 @@
 # Which apps are here: every Traefik route in the repo except the hosts in
 # Authelia's admin-only list (percolator/authelia/config/configuration.yml.template,
 # &admin_hosts: traefik, traefik-sieve, pihole, pihole-mochapot, netalertx,
-# gatus, komodo, scrutiny, ollama), and LLDAP, n8n, ESPHome, Speedtest and Forgejo (the
+# gatus, komodo, scrutiny, ollama), and LLDAP, ESPHome, Speedtest and Forgejo (the
 # reasons are next to where they'd be). All of those stay LAN/tailnet-only;
 # every app, these included, is reachable over Tailscale (tailscale/README.md).
 #
 # Each app goes to its own node's Traefik over HTTPS with the app's name as
-# SNI, so Traefik's real certificate, CrowdSec and Authelia all apply as on
-# the LAN (README: http:// loops on Traefik's redirect; no originServerName
-# means a 502 on Traefik's default certificate).
+# SNI, so Traefik's real certificate, its security headers and Authelia all
+# apply as on the LAN (README: http:// loops on Traefik's redirect; no
+# originServerName means a 502 on Traefik's default certificate). CrowdSec
+# only runs on percolator's Traefik: routes to cellar, mochaPot and grinder
+# skip it until the shared Traefik gets a bouncer.
 
 # The tunnel's UUID is given on the command line, and its credentials come
 # from `cloudflared tunnel create` on sieve: never committed.
@@ -52,9 +54,6 @@ ingress:
   - hostname: vikunja.${DOMAIN}
     service: https://${PERCOLATOR_LAN_IP}:443
     originRequest: {originServerName: vikunja.${DOMAIN}}
-  - hostname: actualbudget.${DOMAIN}
-    service: https://${PERCOLATOR_LAN_IP}:443
-    originRequest: {originServerName: actualbudget.${DOMAIN}}
   - hostname: meow.${DOMAIN}
     service: https://${PERCOLATOR_LAN_IP}:443
     originRequest: {originServerName: meow.${DOMAIN}}
@@ -102,8 +101,7 @@ ingress:
   - hostname: chat.${DOMAIN}
     service: https://${GRINDER_LAN_IP}:443
     originRequest: {originServerName: chat.${DOMAIN}}
-  # Tailnet only, by the owner's choice (2026-09-28): n8n (grinder) holds
-  # credentials for everything it automates, ESPHome (cellar) can reflash
+  # Tailnet only, by the owner's choice (2026-09-28): ESPHome (cellar) can reflash
   # devices in the house, and Speedtest (sieve) doesn't need the internet. Reach them over Tailscale.
   # The same for git (Forgejo, grinder): it holds the owner's private notes, and Git clients can't pass Authelia.
   # And for meowmery (grinder): its page shows those notes, and its API has no Authelia in front.

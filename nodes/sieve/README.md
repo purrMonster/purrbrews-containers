@@ -139,7 +139,7 @@ hasn't proven anything yet.
 | 7b | `./compose.sh speedtest-tracker up -d` | its logs show a test ran on the hour (when the schedule isn't picked up it fails silently); `https://speedtest.${DOMAIN}` once Authelia runs |
 | 8 | Point clients at sieve | Router DNS → 192.168.1.10, then [hand over DHCP](../../stacks/network/pihole/README.md#handing-over-dhcp) |
 | 9 | Once Authelia runs on percolator | `https://gatus.${DOMAIN}` sends you to the login page, and lands on Gatus after it |
-| 10 | `./compose.sh komodo-periphery up -d`, `./compose.sh scrutiny-collector up -d` | sieve shows up as a Server in Komodo and as a device in Scrutiny, both on cellar. Needs `komodo-periphery/keys/core.pub` copied from cellar first |
+| 10 | `./compose.sh komodo-periphery up -d`, `./compose.sh scrutiny-collector up -d` | sieve shows up as a Server in Komodo and as a device in Scrutiny, both on cellar. Needs `stacks/fleet-management/komodo-periphery/keys/core.pub` copied from cellar first |
 
 `sudo docker …` works too. `compose.sh` just adds the env files and runs sudo for you.
 Once everything is up, `./compose.sh --all pull` and `./compose.sh --all up -d` update

@@ -71,12 +71,11 @@ preserved with that config/data pair. Recreating them is not a restore.
 
 The n8n workflow on grinder belongs to its own repo. Here the supported pattern
 is an LLDAP account in `opencloud_bot_accounts`, never the admin group: `pixiebob`
-(the fleet's bots have cat names). It also
-needs `${LLDAP_HOUSEHOLD_GROUP}` for the **user** role: the special bot group is
-an Authelia policy boundary, not a third OpenCloud role. The `household` OIDC
-policy still denies bots before its human allow rules. This extra membership
-also permits Radicale login under the chosen household LDAP filter. The owner
-accepted this on 2026-10-13: `owner_only` confines it to its own collections.
+(the fleet's bots have cat names), plus `service_accounts`, and nothing else.
+`proxy.yaml` gives `opencloud_bot_accounts` OpenCloud's **user** role, so the bot
+needs no household membership (until 2026-12-26 it did, which also let it into
+Radicale). Authelia keeps every bot group to its own host (LLDAP's README, "Bots
+and service accounts").
 Give the bot only the GPX folder/share it needs; do not share household roots.
 
 Sign in as the bot through the `opencloud` OIDC policy once to provision it.
