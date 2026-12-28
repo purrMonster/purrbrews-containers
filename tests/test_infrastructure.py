@@ -524,7 +524,7 @@ class Layout(unittest.TestCase):
                 self.assertNotIn('percolator', [n for name in users for n in self.runs_on(name)])
         carried = {name for name, keys in others.items()
                    if any(f[1:4] == ['from', 'percolator', 'authelia'] for f in keys.values())}
-        self.assertEqual(carried, {'komodo', 'paperless', 'immich', 'tabbytally'})
+        self.assertEqual(carried, {'komodo', 'paperless', 'immich', 'tabbytally', 'forgejo'})
 
     # Every registry image by tag and digest: the tag says what it is, the digest
     # makes a routine pull change nothing (a `main` or `latest` included), and
