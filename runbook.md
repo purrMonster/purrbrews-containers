@@ -156,6 +156,17 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — luwak reads every folder of the vault, and can use the web
+
+**What.** `journal/` is no longer left out of luwak's private half (`stacks/ai/luwak/config/sources.yaml`). Compose passes `LUWAK_WEB` and
+`LUWAK_WEB_DAILY`, which luwak 0.3.2 reads; 0.3.1 ignores them.
+**Why.** The owner asked luwak what they had accomplished and got nothing, then said to have it read all folders (2026-12-28).
+**Evidence.** `python -m pytest tests`. luwak's side is luwak PR 14.
+**Not checked.** grinder.
+**How to undo.** Put `"journal/*"` back in `exclude`; luwak forgets the folder at the next read.
+**Where we stopped / next step.** The owner merges this and luwak PR 14 and tags `v0.3.2`; the pin follows. Then on grinder: update, and
+empty `LUWAK_VENICE_MODEL` to get luwak's new default model.
+
 ## 2026-12-28 — pourOver's bot in meowGram (issue 76 in meowGram), on top of the bots entry below
 
 **What.** pourOver gets its own bot, `bengal` (`service_accounts`, `meowgram_bot_accounts`), with an avatar, a row in the LLDAP README and a step in meowGram's "Bots". pourOver's four meowGram questions now say what to answer (`https://meow.` and the domain, `bengal`, the group blank), and its README step 4 says how to be asked again when they were answered blank before.
