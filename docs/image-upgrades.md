@@ -44,7 +44,7 @@ start a version that hasn't been acknowledged in the node's `.env.local`.
 | OpenCloud (grinder) | `OPENCLOUD_UPGRADE_READY` | the pinned major, e.g. `9` |
 | Meilisearch for Karakeep (mochaPot) | `KARAKEEP_SEARCH_UPGRADE_READY` | the version, e.g. `1.55.0` |
 | Traccar (mochaPot) | `TRACCAR_UPGRADE_READY` | the version, e.g. `6.16` |
-| Open WebUI (grinder) | `OPENWEBUI_UPGRADE_READY` | the version, e.g. `0.11.4` |
+| Open WebUI (grinder) | `OPENWEBUI_UPGRADE_READY` | the version, e.g. `0.14.3` |
 
 The gate records the version the data is on in `.upgrade-gate-<KEY>`, beside
 the data (so it's backed up and restored with it): on a fresh install, and
@@ -143,10 +143,40 @@ repo now pins a release (0.12.0 since 2026-10-13). Read the release notes from
 nightly), set `OPENWEBUI_UPGRADE_READY` to the version `compose.sh` names, start
 it, check a login and a chat.
 
+0.14 changes the database on its first start, and 0.13 can't use it afterwards:
+copy `openwebui/webui.db` with the app stopped, then set
+`OPENWEBUI_UPGRADE_READY=0.14.3`. Python tools and functions must be `async`
+from 0.14 on; it converts simple ones and names any it can't.
+
 ## Others worth a look before deploying
 
-- Immich 3.2.1 → 3.3.1: server on percolator and ML on roastery together;
-  check an upload gets its thumbnails and faces.
+- Immich 3 → 4 (4.0.1, 2026-12): server and ML together, both on grinder.
+  [Upstream's notes](https://immich.app/blog/v4-migration). Checked against
+  this stack on 2026-12-28:
+  - The database changes on the first start, one way. `update-node.sh` dumps
+    it first and keeps a copy under `/root/purrbrews-update/<time>/immich/`.
+  - Postgres stays as it is: 4.x needs VectorChord 0.4 or newer, and the pinned
+    `14-vectorchord0.4.3` image has it. Postgres 18 or 19 is optional until
+    Immich 5, so that move is a separate change.
+  - New `/cache` mount (in this compose file, data dir `immich/cache`).
+  - ML switches to its `v2` models and downloads them, so the first search and
+    faces are slow; a re-run of the Smart Search and Face Detection jobs makes
+    the library match.
+  - Immich now sends its own security headers (CSP, HSTS) and refuses being
+    framed by another site; nothing here frames it.
+  - Phone apps must be v3 or v4; upstream no longer supports v2 apps.
+  - OIDC settings are untouched; they stay in Immich's database.
+  - Check: sign in, an upload gets its thumbnail and faces, a search returns
+    results, and `docker logs immich-server` shows no migration error.
+  - Way back (the old image can't read the migrated database):
+    `./update-fleet.sh --back --node grinder` from the Mac puts the files back
+    and leaves Immich on the new image. Then on grinder, as barista:
+    `./compose.sh immich stop immich-server`, drop and recreate the database
+    (`docker exec immich-postgres psql -U immich -d postgres -c 'DROP DATABASE immich' -c 'CREATE DATABASE immich'`),
+    restore the kept copy
+    (`sudo cat /root/purrbrews-update/<time>/immich/immich.pgdump | docker exec -i immich-postgres pg_restore -U immich -d immich`),
+    then `./compose.sh immich up -d` and `./compose.sh immich-ml up -d`, which
+    start 3.4.1 again.
 - Traefik 3.7 → 3.8: [its migration notes](https://doc.traefik.io/traefik/v3.8/migrate/v3/).
   On percolator every route passes the CrowdSec plugin, so check one app right after.
 - After any change to sieve (Pi-hole, Unbound, Gatus, ntfy, cloudflared): check

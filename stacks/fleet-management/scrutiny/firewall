@@ -1,2 +1,14 @@
-# Same story as Komodo: every node's collector pushes here over the LAN.
-route tcp 8080 LAN  # scrutiny hub from LAN
+# Every other node's scrutiny-collector posts here
+# (COLLECTOR_API_ENDPOINT=http://${CELLAR_LAN_IP}:8080), so those four
+# addresses, and nothing else on the LAN: the hub has no login of its own.
+# People use https://scrutiny.${DOMAIN} (Traefik, behind Authelia), or an SSH
+# tunnel to 127.0.0.1:8080 as the break-glass.
+#
+# firewall.sh never deletes a rule: the old LAN-wide one ("scrutiny hub from
+# LAN") has to be removed by hand once these are in:
+#   sudo ufw status numbered | grep 'scrutiny hub from LAN'
+#   sudo ufw delete <number>
+route tcp 8080 $SIEVE_LAN_IP       # scrutiny collector on sieve
+route tcp 8080 $PERCOLATOR_LAN_IP  # scrutiny collector on percolator
+route tcp 8080 $MOCHAPOT_LAN_IP    # scrutiny collector on mochaPot
+route tcp 8080 $GRINDER_LAN_IP     # scrutiny collector on grinder
