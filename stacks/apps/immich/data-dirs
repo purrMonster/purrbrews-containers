@@ -1,3 +1,4 @@
 # <path under DATA_DIR> <uid>:<gid> [mode]. PUID:PGID is the ops user.
 immich/library 0:0 750
+immich/cache 0:0 750
 immich/postgres 0:0 700
