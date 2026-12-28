@@ -156,6 +156,21 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — tabbyTally 0.8.0: categories from your own payments, and notes that sort a payee
+
+**What.** The pin moves from 0.6.1 to 0.8.0 (0.7.0 was never released alone), the digest the release run published and tested.
+**Why.** Owner, 2026-12-28: most payments left in "To sort" are personal UPI, whose names say nothing. 0.7.0 proposes
+categories from a person's own payments, once, and changes nothing until they apply it. 0.8.0 sorts a payee's payments,
+later ones too, from a note written once.
+**Before this.** 0.6.1 runs on grinder and sorted some of what waited there (owner's output, 2026-12-28).
+**Evidence.** The release run for v0.8.0 passed. With the published images on the Mac and made-up data, 0.6.1 straight to 0.8.0 worked:
+a noted payee's payments were sorted and one without a note stayed. Going back to 0.6.1 left the data identical.
+Fleet tests: 194 passed, 9 skipped; as root 162 passed, 41 skipped.
+**Not checked.** grinder's own data.
+**How to undo.** As in the 0.6.1 entry below: `--back` from the Mac, then `./compose.sh tabbytally up -d --wait` on grinder.
+No migration, so 0.6.1 starts on the same database; what was sorted stays.
+**Where we stopped / next step.** Owner merges, updates only tabbyTally on grinder, then opens Today or Settings, Categories.
+
 ## 2026-12-28 — tabbyTally 0.6.1: payments get sorted again
 
 **What.** The pin moves from 0.6.0 to 0.6.1, the digest the release run published and tested.
