@@ -40,7 +40,6 @@ deleted tunnel to purrNet):
 | `vault.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `vault.${DOMAIN}` | percolator |
 | `mealie.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `mealie.${DOMAIN}` | percolator |
 | `vikunja.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `vikunja.${DOMAIN}` | percolator |
-| `actualbudget.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `actualbudget.${DOMAIN}` | percolator |
 | `meow.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `meow.${DOMAIN}` | percolator |
 | `freshrss.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `freshrss.${DOMAIN}` | percolator |
 | `homeassistant.${DOMAIN}` | `https://${CELLAR_LAN_IP}:443` | `homeassistant.${DOMAIN}` | cellar |
@@ -48,6 +47,9 @@ deleted tunnel to purrNet):
 | `opencloud.${DOMAIN}` | `https://${GRINDER_LAN_IP}:443` | `opencloud.${DOMAIN}` | grinder |
 | `paperless.${DOMAIN}` | `https://${GRINDER_LAN_IP}:443` | `paperless.${DOMAIN}` | grinder |
 | `chat.${DOMAIN}` | `https://${GRINDER_LAN_IP}:443` | `chat.${DOMAIN}` | grinder |
+
+`actualbudget.${DOMAIN}` was a 16th route until Actual Budget left the fleet (2026-12-28, PR #225):
+delete it and its DNS record in the dashboard, then delete this line.
 
 The `${…_LAN_IP}` names are the node addresses in `stacks/fleet.env`. The
 same routes are in [`config/config.yml.template`](config/config.yml.template), which
@@ -85,9 +87,9 @@ and the tunnel's credentials) stays on sieve, is in sieve's backups
 (`cloudflared/backup`), and never enters Git.
 **Before switching:**
 
-1. **Two-factor in Authelia** (`AUTH_POLICY=two_factor` on percolator, after everyone
-   has enrolled). Today it's password-only, which is fine on the LAN and not on the
-   internet.
+1. **Two-factor in Authelia** (`AUTH_POLICY=two_factor` on percolator,
+   `../../identity/authelia/README.md`, "Two-factor"). Check it's on before switching:
+   password-only is fine on the LAN and not on the internet.
 2. **Phone apps.** Immich, OpenCloud, Vaultwarden and the others that sign in with
    OIDC or their own login work through the tunnel as they are. Apps behind the
    Authelia ForwardAuth middleware (Karakeep, FitTrackee, Traccar, Open WebUI,

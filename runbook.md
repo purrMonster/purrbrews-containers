@@ -54,8 +54,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] Close the open Dependabot PRs once this branch is merged; they target the old paths (owner)
 - [x] First CI run on this layout: `tests` passed on PR #92's head c024bd3, including the root-only run (checked 2026-11-17 16:25 UTC)
 - [x] OpenCloud to 9.1.1, the production line (owner asked, 2026-11-17; notes read, `docs/image-updates-2026-11.md`)
-- [ ] n8n 3.x: only betas so far (2.48.4 is the newest stable); move once a stable 3.x is out, planned for early December. Check its SSRF list against tailnet addresses (`docs/image-updates-2026-11.md`)
-  2026-12-28: moot once n8n is retired (branch `claude/retire-n8n-actualbudget`); drop this line when that merges
+- [x] n8n 3.x, no longer needed: n8n left the fleet (PR #225, merged 2026-12-28). Was: only betas so far (2.48.4 is the newest stable); move once a stable 3.x is out, planned for early December. Check its SSRF list against tailnet addresses (`docs/image-updates-2026-11.md`)
 - [ ] OpenCloud 9.1: check the custom CSP lets Excalidraw, Apollon and previews load (phase 8, on grinder)
 
 **Phases 2 and 3: sieve, cellar** (phases renumbered 2026-11-22: backups are now 4, before percolator)
@@ -151,7 +150,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [x] W5: the payload's `tailnet` step, and the Remote Desktop grant out of `tailscale/policy.hujson` (2026-11-18 entry). Tested against stand-in commands; not run on a machine
 - [ ] Tailnet, phase 10: the policy pasted and split DNS set in the admin console, then each node `--only tailnet`, americano and the phone; the checks in tailscale/README.md, "Is it working?" (owner)
 - [ ] Cloudflare tunnel routes in one pass; then the visitor-address check
-  2026-12-28: routes done in the dashboard on 2026-12-27 (16 routes, listed in `stacks/network/cloudflared/README.md` once PR #223 is in). 14 loaded from outside that day; homepage and actualbudget weren't tried. Left: the visitor-address check
+  2026-12-28: routes done in the dashboard on 2026-12-27 (16 routes, listed in `stacks/network/cloudflared/README.md`). 14 loaded from outside that day; homepage and actualbudget weren't tried. Left: the visitor-address check
 - [ ] Two-factor in Authelia once every account has enrolled
   2026-12-28: PR #165 is ready and held until every account has enrolled (owner). More urgent now that the tunnel is live
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
@@ -171,6 +170,26 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 
 **Where we stopped / next step:** merge meowGram PR 77, tag 3.1.0, then the image bump PR (Dependabot or by hand, with digests). After that rollout, set `MEOWGRAM_WEB_PUSH_ENABLED=true` and `./compose.sh meowgram up -d --wait`.
 
+## 2026-12-28 — meowGram stays signed in: its own Authelia token lifespan (issue 203)
+
+**What.** Authelia's OIDC config gets one custom lifespan, `meowgram`: 1 h access token, 1 year refresh token.
+Only the `meowgram` client uses it; every other client keeps Authelia's defaults (1 h access, 90 min refresh).
+A test pins that. Vaultwarden, the other app in the issue, left Authelia on 2026-12-26 (its own login), so it
+needs nothing here.
+**Why.** meowGram signed people out when left closed for more than 90 minutes. The owner chose (2026-12-27) a
+long rotating refresh token over tokens that never expire, since meowGram is reachable through the tunnel.
+**Evidence.** The real `authelia:4.39.28` image (the pinned digest): `validate-config` on the rendered
+template passes with the same warnings as `main`. A scratch Authelia with this client: the code exchange and
+a refresh both answer `expires_in` 3599; each refresh returns a new refresh token, the old one then gets
+`invalid_grant`, and reusing it also kills the newer one (reuse detection). With the test lifespan set to 5 s,
+meowGram's refresh token failed after 8 s while another client's (default) still worked, so the custom
+lifespan applies. Fleet tests (as root): 156 passed, 45 skipped.
+**Not checked.** A year-long token on the real percolator; that meowGram's app refreshes one request at a time
+(two refreshes racing with the same token would trip reuse detection and sign that device out).
+**How to undo.** Revert the commit and run `--only authelia`: meowGram goes back to the 90-minute refresh token.
+Tokens already issued keep the lifespan they were issued with.
+**Where we stopped / next step.** Owner merges, runs `--only authelia` from the Mac, then leaves meowGram
+closed for a day (issue 203's done check).
 ## 2026-12-28 — n8n and Actual Budget retired from the fleet
 
 **What.** `stacks/automation/n8n` and `stacks/apps/actualbudget` are gone, with everything that pointed at them:
