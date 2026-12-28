@@ -166,7 +166,7 @@ again. It's in the backup with the other secrets. Once the image is 3.1:
 
 ## Bots
 
-Accounts that post without a browser: tabbyTally's reminders, and later pourOver. Off by default; while it's off every Basic
+Accounts that post without a browser: tabbyTally's reminders and pourOver. Off by default; while it's off every Basic
 request gets 401. The server asks LLDAP about each call over `ldaps://lldap:6360`, which stays on the `proxy` network.
 LLDAP's certificate is made and shared by `identity/lldap/prepare.sh`.
 
@@ -179,7 +179,8 @@ pair first and stops while the old container still runs. Do it when nobody needs
    `stacks/identity/lldap/avatars/`:
    - the group `meowgram_bot_accounts`;
    - `chartreux`, meowGram's directory reader: `service_accounts` and `lldap_strict_readonly`;
-   - `toyger`, tabbyTally's bot: `service_accounts` and `meowgram_bot_accounts`.
+   - `toyger`, tabbyTally's bot: `service_accounts` and `meowgram_bot_accounts`;
+   - `bengal`, pourOver's bot: `service_accounts` and `meowgram_bot_accounts`.
 2. On percolator, the reader's password (asked for, not shown), before anything is switched on:
 
    ```bash
@@ -200,6 +201,12 @@ pair first and stops while the old container still runs. Do it when nobody needs
    curl -s -o /dev/null -w '%{http_code}\n' -u toyger "https://meow.$(sed -n 's/^DOMAIN=//p' .env.local)/api/messages/sync?after=2026-01-01T00:00:00Z"
    ```
 
+   The same for `bengal`. A good request also makes the bot known to meowGram, so it shows in the member picker.
+6. pourOver (on grinder, `automation/pourover/README.md`, step 4, pourOver 0.1.3 or newer): start a group in meowGram with
+   whoever wants pourOver there and `bengal`, write `@pourover what's due today`, and the answer comes back in that group.
+   Done when that works and the sync above for that group, with `&channel_id=<its id>` added, answers `403` as `toyger`,
+   which isn't in it.
+
 **Way back.** Bots: `MEOWGRAM_BOTS_ENABLED=false`, then step 4's commands; people's chat is untouched. LDAPS: bots off first,
 then `LLDAP_LDAPS_ENABLED=false` and step 3's commands. That also starts an LLDAP that a bad certificate stopped, since
 the files aren't read then.
@@ -207,7 +214,8 @@ the files aren't read then.
 - Once a bot has written a message, going back to meowGram 1.x with the data kept isn't possible any more.
 - With bots on, a missing password file or certificate keeps the whole server from starting, chat included. A stopped LLDAP
   doesn't: people chat on and bots get 503 until it's back.
-- Bots write in the lounge, where the whole household reads.
+- Bots read and write in the lounge, where the whole household reads, and in the groups a person has added them to;
+  any other group answers `403`. pourOver reads both (`scope=member`); tabbyTally only writes.
 
 ## Gotchas
 
