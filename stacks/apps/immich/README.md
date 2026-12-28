@@ -4,9 +4,9 @@ Photo and video library with phone backup, sharing, face recognition and search.
 
 | | |
 |---|---|
-| Images | `ghcr.io/immich-app/immich-server:v4.0.1`, `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0`, `valkey/valkey:9.1.2-alpine` |
+| Images | `ghcr.io/immich-app/immich-server:v4.0.1`, `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0`, `valkey/valkey:9.1.3-alpine` |
 | URL | `https://immich.${DOMAIN}` |
-| Data | `/srv/data/immich/library` (originals, thumbnails, encoded video), `/srv/data/immich/postgres` |
+| Data | `/srv/data/immich/library` (originals, thumbnails, encoded video), `/srv/data/immich/postgres`, `/srv/data/immich/cache` (from 4.0: files Immich downloads again, not backed up) |
 | Secrets | `IMMICH_DB_PASSWORD`, `IMMICH_OIDC_CLIENT_SECRET` |
 | Node | grinder (moved from percolator, 2026-11-23) |
 | Depends on | `../../ai/immich-ml` on the same node (optional); percolator's Authelia (OIDC) and mail relay |

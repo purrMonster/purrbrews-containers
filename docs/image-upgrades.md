@@ -150,10 +150,33 @@ from 0.14 on; it converts simple ones and names any it can't.
 
 ## Others worth a look before deploying
 
-- Immich 3 → 4: server and ML together, both on grinder. The database changes
-  on the first start, so check last night's `immich` dump first. ML downloads
-  new models, so the first search and faces are slow. Phone apps must be v3 or
-  v4. Check that an upload gets its thumbnails and faces.
+- Immich 3 → 4 (4.0.1, 2026-12): server and ML together, both on grinder.
+  [Upstream's notes](https://immich.app/blog/v4-migration). Checked against
+  this stack on 2026-12-28:
+  - The database changes on the first start, one way. `update-node.sh` dumps
+    it first and keeps a copy under `/root/purrbrews-update/<time>/immich/`.
+  - Postgres stays as it is: 4.x needs VectorChord 0.4 or newer, and the pinned
+    `14-vectorchord0.4.3` image has it. Postgres 18 or 19 is optional until
+    Immich 5, so that move is a separate change.
+  - New `/cache` mount (in this compose file, data dir `immich/cache`).
+  - ML switches to its `v2` models and downloads them, so the first search and
+    faces are slow; a re-run of the Smart Search and Face Detection jobs makes
+    the library match.
+  - Immich now sends its own security headers (CSP, HSTS) and refuses being
+    framed by another site; nothing here frames it.
+  - Phone apps must be v3 or v4; upstream no longer supports v2 apps.
+  - OIDC settings are untouched; they stay in Immich's database.
+  - Check: sign in, an upload gets its thumbnail and faces, a search returns
+    results, and `docker logs immich-server` shows no migration error.
+  - Way back (the old image can't read the migrated database):
+    `./update-fleet.sh --back --node grinder` from the Mac puts the files back
+    and leaves Immich on the new image. Then on grinder, as barista:
+    `./compose.sh immich stop immich-server`, drop and recreate the database
+    (`docker exec immich-postgres psql -U immich -d postgres -c 'DROP DATABASE immich' -c 'CREATE DATABASE immich'`),
+    restore the kept copy
+    (`sudo cat /root/purrbrews-update/<time>/immich/immich.pgdump | docker exec -i immich-postgres pg_restore -U immich -d immich`),
+    then `./compose.sh immich up -d` and `./compose.sh immich-ml up -d`, which
+    start 3.4.1 again.
 - Traefik 3.7.14 has security changes:
   [its migration notes](https://doc.traefik.io/traefik/v3.7/migrate/v3/#v3714).
 - After any change to sieve (Pi-hole, Unbound, Gatus, ntfy, cloudflared): check
