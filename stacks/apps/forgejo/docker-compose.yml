@@ -3,7 +3,9 @@
 #
 # LAN and tailnet only: it is left out of the tunnel on purpose, because the notes are private.
 # No Authelia in front: Obsidian and luwak sign in with Git tokens, which can't follow a login page.
-# Forgejo's own login is the gate; registration is off and nothing shows without signing in.
+# People sign in with a button on Forgejo's own login page, which sends them to Authelia (OIDC; sign-in.sh sets
+# it up once). A household member's first sign-in makes their own account, so everyone's notes are under their own
+# user. Nobody can register in another way, and nothing shows without signing in.
 services:
   forgejo:
     image: codeberg.org/forgejo/forgejo:16.0.6@sha256:e2c34a699543ca8a00217ee9ab2bea5feedc98bd6d0ea95ec287d3b7ae1355c6
@@ -22,7 +24,17 @@ services:
       FORGEJO__server__START_SSH_SERVER: "false"
       FORGEJO__server__OFFLINE_MODE: "true"
       FORGEJO__security__INSTALL_LOCK: "true"
-      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"   # the form; a sign-in through Authelia still makes an account
+      # "login": a sign-in whose name or email another account has already is refused. Never "auto": people can change
+      # their email in LLDAP, and it would hand them the account that has it.
+      FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
+      FORGEJO__oauth2_client__USERNAME: nickname
+      FORGEJO__oauth2_client__ACCOUNT_LINKING: login
+      FORGEJO__oauth2_client__REGISTER_EMAIL_CONFIRM: "false"
+      FORGEJO__oauth2_client__UPDATE_AVATAR: "false"
+      FORGEJO_OIDC_CLIENT_SECRET: ${FORGEJO_OIDC_CLIENT_SECRET}   # only sign-in.sh reads it
+      FORGEJO__service__DEFAULT_USER_VISIBILITY: private
+      FORGEJO__service__DEFAULT_ALLOW_CREATE_ORGANIZATION: "false"
       FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
       FORGEJO__service__DEFAULT_KEEP_EMAIL_PRIVATE: "true"
       FORGEJO__openid__ENABLE_OPENID_SIGNIN: "false"
