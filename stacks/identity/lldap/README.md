@@ -73,6 +73,7 @@ it that way). A person in a bot group is denied everywhere too, so keep people o
 | `luwak` | luwak, the assistant | `service_accounts` | no Authelia page | luwak's Home Assistant, ntfy, Forgejo and Vikunja access are tokens in those apps |
 | `chartreux` | meowGram looking its bots up | `service_accounts`, `lldap_strict_readonly` | LDAPS reads, no Authelia page | its password is a file on percolator (meowGram README, "Bots") |
 | `toyger` | tabbyTally's messages in meowGram | `service_accounts`, `meowgram_bot_accounts` | meowGram's message API, no Authelia page | |
+| `bengal` | pourOver in meowGram | `service_accounts`, `meowgram_bot_accounts` | meowGram's message API, no Authelia page | its own account, not toyger's |
 | `abyssinian` | to confirm (owner) | `service_accounts`, plus its job's group | that group's host only | also a Home Assistant user of the same name |
 
 Not in LLDAP, and not touched by these rules: Forgejo's `kneader` (meowmery, write on the
@@ -113,6 +114,7 @@ and upload the JPEG on the user's page in the LLDAP UI.
 | `korat` | Korat | a brass key | Authelia's LDAP bind account (`lldap_password_manager`) |
 | `chartreux` | Chartreux | a magnifying glass | meowGram's directory reader (`lldap_strict_readonly`) |
 | `toyger` | Toyger | a till receipt | tabbyTally's bot in meowGram (`meowgram_bot_accounts`) |
+| `bengal` | Bengal | a task list with ticks | pourOver's bot in meowGram (`meowgram_bot_accounts`) |
 
 ## LDAPS
 
