@@ -45,11 +45,21 @@ services:
       # (README). Empty means push is off; chat works without it.
       GOOGLE_APPLICATION_CREDENTIALS: ${MEOWGRAM_FCM_CREDENTIALS}
       # 2.0.0 (R2) adds bot accounts that sign in with HTTP Basic against
-      # LLDAP, and POST /api/messages for them. Off until the pourOver pilot is
-      # approved on its own: it needs an LLDAP reader and a bot group, which
-      # are auth changes (meowGram docs/releases/release-2/rollout.md). With it
-      # off, people sign in exactly as before.
-      BOT_BASIC_AUTH_ENABLED: "false"
+      # LLDAP, and POST /api/messages for them. Off until the accounts and files
+      # are there (README, "Bots"). With it off, people sign in exactly as before.
+      BOT_BASIC_AUTH_ENABLED: ${MEOWGRAM_BOTS_ENABLED:-false}
+      # LLDAP is on this node, so this stays on the proxy network. Bots are the
+      # members of one group; the reader only looks them up (README, "Bots").
+      BOT_LDAP_URL: ldaps://lldap:6360
+      BOT_LDAP_CA_FILE: /run/lldap/cert.pem
+      BOT_LDAP_BASE_DN: ou=people,${LDAP_BASE_DN}
+      BOT_LDAP_READER_DN: uid=${MEOWGRAM_LDAP_READER:-},ou=people,${LDAP_BASE_DN}
+      BOT_LDAP_READER_PASSWORD_FILE: /run/secrets/lldap-reader-password
+      BOT_LDAP_ALLOWED_GROUP: cn=meowgram_bot_accounts,ou=groups,${LDAP_BASE_DN}
+      # Part of every bot's identity in the database: never change it.
+      BOT_LDAP_DIRECTORY_NAMESPACE: purrbrews-lldap
+      # Traefik's side of the proxy network, which says that the caller used HTTPS.
+      BOT_TRUSTED_PROXY_CIDRS: ${PROXY_SUBNET}
       # 3.0.0 (v3) adds photos and videos, kept in Immich, and alerts for iPhones
       # through ntfy.sh. Both off until their secret is in place (README, "3.0.0").
       # Immich is on grinder, so it's reached by its own name; the key never leaves this server.
@@ -70,6 +80,7 @@ services:
       WEB_PUSH_SUBJECT: https://meow.${DOMAIN}
     volumes:
       - ${DATA_DIR}/meowgram/secrets:/run/secrets:ro
+      - ${DATA_DIR}/lldap-tls:/run/lldap:ro
     # The image's own check, spelled out. 127.0.0.1, not localhost: busybox
     # wget tries ::1 only (runbook, 2026-10-13).
     healthcheck:

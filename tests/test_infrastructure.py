@@ -1522,6 +1522,20 @@ class FileAndDAVReplacement(unittest.TestCase):
             {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'},
             {'role_name': 'user', 'claim_value': 'opencloud_bot_accounts'}])
 
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_meowgram_bots_are_off_until_asked_for_and_ldaps_stays_inside(self):
+        lldap = yaml.safe_load((app('lldap') / 'docker-compose.yml').read_text())['services']['lldap']
+        meow = yaml.safe_load((app('meowgram') / 'docker-compose.yml').read_text())['services']['server']['environment']
+        example = (NODE_DIRS / 'percolator' / 'local.env.example').read_text()
+        # With either on before its files exist, LLDAP (everyone's sign-in) or the chat won't start.
+        self.assertEqual(lldap['environment']['LLDAP_LDAPS_OPTIONS__ENABLED'], '${LLDAP_LDAPS_ENABLED:-false}')
+        self.assertEqual(meow['BOT_BASIC_AUTH_ENABLED'], '${MEOWGRAM_BOTS_ENABLED:-false}')
+        self.assertRegex(example, r'(?m)^LLDAP_LDAPS_ENABLED=false$')
+        self.assertRegex(example, r'(?m)^MEOWGRAM_BOTS_ENABLED=false$')
+        self.assertEqual(lldap['ports'], ['127.0.0.1:17170:17170'])
+        port = lldap['environment']['LLDAP_LDAPS_OPTIONS__PORT']
+        self.assertEqual(meow['BOT_LDAP_URL'], f'ldaps://lldap:{port}')
+
     # Each bot group and the one host it may open (LLDAP README, "Bots and service accounts").
     BOT_HOSTS = {
         'group:opencloud_bot_accounts': 'opencloud.${DOMAIN}',

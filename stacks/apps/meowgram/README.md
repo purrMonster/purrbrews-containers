@@ -10,7 +10,7 @@ sleeps or games, and its database is in percolator's nightly dumps.
 | Images | `ghcr.io/purrmonster/meowgram-server` and `meowgram-web`, built by meowGram's release workflow from a version tag; `postgres:18.6`. meowGram's own compose builds from source, for its testing only |
 | URL | `https://meow.${DOMAIN}` (web app; `/api`, `/ws`, `/healthz` go to the backend) |
 | Sign-in | Authelia OIDC, public client `meowgram` (PKCE), `household` policy. No ForwardAuth |
-| Data | `/srv/data/meowgram/postgres` (dumped nightly, `backup`), `/srv/data/meowgram/secrets` (Firebase, Immich and ntfy keys, all optional, and the Web Push key that `prepare.sh` makes; in the backup) |
+| Data | `/srv/data/meowgram/postgres` (dumped nightly, `backup`), `/srv/data/meowgram/secrets` (Firebase, Immich and ntfy keys, and the LLDAP reader's password, all optional; and the Web Push key that `prepare.sh` makes; in the backup) |
 | Secrets | `MEOWGRAM_DB_PASSWORD` (generated); the Firebase service account, the Immich key and the ntfy topic key, each only if its feature is wanted |
 | Published ports | none: Traefik only |
 
@@ -99,16 +99,9 @@ Rolling back = restore that dump into a fresh database and run the old images
 (meowGram's `docs/releases/release-2/rollout.md`, "Recovery B"): every message
 since the dump is lost, so it's the owner's call.
 
-### 2.0.0 (R2): bot accounts, off
+### 2.0.0 (R2): bot accounts
 
-2.0.0 adds bot accounts (HTTP Basic, checked against LLDAP) and
-`POST /api/messages` for them, for pourOver. `BOT_BASIC_AUTH_ENABLED` is
-`"false"` here: people sign in exactly as before and any Basic request gets 401.
-Turning bots on is its own change: an LLDAP reader account and a bot group
-(cat-breed names, owner picks), the reader password and LLDAP's CA under
-`secrets/`, the `BOT_LDAP_*` settings and `BOT_TRUSTED_PROXY_CIDRS` (the `proxy`
-network), Traefik passing `Authorization` on `/api` (it does by default). Once a
-bot message exists, the keep-data rollback to 1.x is gone for good.
+HTTP Basic, checked against LLDAP, for `POST /api/messages`. Off until switched on: [Bots](#bots).
 
 ### 3.0.0 (v3): groups, photos, iPhone alerts
 
@@ -171,6 +164,59 @@ again. It's in the backup with the other secrets. The fleet pins 3.1.0 since
 ```
 
 **Way back:** `false` and `up -d` again; the app hides the option.
+
+## Bots
+
+Accounts that post without a browser: tabbyTally's reminders and pourOver. Off by default; while it's off every Basic
+request gets 401. The server asks LLDAP about each call over `ldaps://lldap:6360`, which stays on the `proxy` network.
+LLDAP's certificate is made and shared by `identity/lldap/prepare.sh`.
+
+**What it touches.** Switching LDAPS on recreates LLDAP. For those seconds nobody can sign in through Authelia, Radicale or
+LLDAP itself; who is signed in already mostly doesn't notice, though a page may ask again. Authelia's own settings and its
+connection (plain LDAP, port 3890) don't change. A broken certificate would keep LLDAP from starting; `prepare.sh` checks the
+pair first and stops while the old container still runs. Do it when nobody needs to sign in, with an SSH session open.
+
+1. In LLDAP (`https://lldap.${DOMAIN}`), a long password each (`openssl rand -hex 24`), their avatars from
+   `stacks/identity/lldap/avatars/`:
+   - the group `meowgram_bot_accounts`;
+   - `chartreux`, meowGram's directory reader: `service_accounts` and `lldap_strict_readonly`;
+   - `toyger`, tabbyTally's bot: `service_accounts` and `meowgram_bot_accounts`;
+   - `bengal`, pourOver's bot: `service_accounts` and `meowgram_bot_accounts`.
+2. On percolator, the reader's password (asked for, not shown), before anything is switched on:
+
+   ```bash
+   read -rs PW && printf %s "$PW" | sudo install -o 10001 -g "$(id -g)" -m 440 /dev/stdin /srv/data/meowgram/secrets/lldap-reader-password; unset PW
+   ```
+3. LDAPS. In `.env.local`: `LLDAP_LDAPS_ENABLED=true` and `MEOWGRAM_LDAP_READER=chartreux`. Then:
+
+   ```bash
+   ./render-configs.sh
+   ./compose.sh lldap up -d --wait
+   ```
+
+   Sign in to any app in a private window before going on.
+4. Bots. In `.env.local`: `MEOWGRAM_BOTS_ENABLED=true`. Then `./render-configs.sh` and `./compose.sh meowgram up -d --wait`.
+5. Check, with the bot's password when curl asks: `200`. With a wrong one: `401`.
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -u toyger "https://meow.$(sed -n 's/^DOMAIN=//p' .env.local)/api/messages/sync?after=2026-01-01T00:00:00Z"
+   ```
+
+   The same for `bengal`. A good request also makes the bot known to meowGram, so it shows in the member picker.
+6. pourOver (on grinder, `automation/pourover/README.md`, step 4, pourOver 0.1.3 or newer): start a group in meowGram with
+   whoever wants pourOver there and `bengal`, write `@pourover what's due today`, and the answer comes back in that group.
+   Done when that works and the sync above for that group, with `&channel_id=<its id>` added, answers `403` as `toyger`,
+   which isn't in it.
+
+**Way back.** Bots: `MEOWGRAM_BOTS_ENABLED=false`, then step 4's commands; people's chat is untouched. LDAPS: bots off first,
+then `LLDAP_LDAPS_ENABLED=false` and step 3's commands. That also starts an LLDAP that a bad certificate stopped, since
+the files aren't read then.
+
+- Once a bot has written a message, going back to meowGram 1.x with the data kept isn't possible any more.
+- With bots on, a missing password file or certificate keeps the whole server from starting, chat included. A stopped LLDAP
+  doesn't: people chat on and bots get 503 until it's back.
+- Bots read and write in the lounge, where the whole household reads, and in the groups a person has added them to;
+  any other group answers `403`. pourOver reads both (`scope=member`); tabbyTally only writes.
 
 ## Gotchas
 

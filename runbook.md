@@ -156,6 +156,41 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — pourOver's bot in meowGram (issue 76 in meowGram), on top of the bots entry below
+
+**What.** pourOver gets its own bot, `bengal` (`service_accounts`, `meowgram_bot_accounts`), with an avatar, a row in the LLDAP README and a step in meowGram's "Bots". pourOver's four meowGram questions now say what to answer (`https://meow.` and the domain, `bengal`, the group blank), and its README step 4 says how to be asked again when they were answered blank before.
+**Why.** Requirement #11: pourOver reads and answers messages in meowGram. The owner chose to keep the bots branch below and add pourOver on top (2026-12-28). pourOver 0.1.3 (pourOver PR 22) reads the lounge and every group `bengal` is added to, and answers in the same chat.
+**Evidence.** Docs and prompts only; `python -m pytest tests` as below. Bengal avatar rendered from its SVG to a 256 px JPEG.
+**Not checked.** Any node; pourOver 0.1.3 isn't tagged yet.
+**How to undo.** Revert. On the node, blank pourOver's four answers; disable `bengal` in LLDAP.
+**Where we stopped / next step.** Owner merges the bots PR, this one and pourOver PR 22, tags pourOver `v0.1.3` (the pin follows), then meowgram/README.md, "Bots", steps 1 to 6.
+
+## 2026-12-28 — meowGram bots and LDAPS for them, prepared and off
+
+**What.** tabbyTally can message its people through meowGram once three switches are set. LLDAP can listen on LDAPS
+(`lldap:6360`, `proxy` network only) with a certificate its new `prepare.sh` makes; meowGram's server has its `BOT_LDAP_*`
+settings; tabbyTally has a `secrets.conf` with two optional questions for its bot, and its worker now knows its own address
+(`WEB_URL`), so links in messages don't say localhost.
+**Why.** Owner, 2026-12-28: tabbyTally should message through meowGram when a payment needs an invoice or a note. meowGram's
+bots only accept a directory over verified `ldaps://`, and LLDAP had none.
+**What it does when merged and rolled out.** LLDAP and meowGram are recreated once, because their compose files changed: a few
+seconds without sign-in or chat. LDAPS and bots stay off. tabbyTally is held on grinder until its two questions are
+answered, so roll out a tabbyTally version change first if one is waiting.
+**What could affect sign-in.** Recreating LLDAP, now and when LDAPS is switched on. A bad certificate would keep LLDAP down,
+and with it every sign-in; `prepare.sh` refuses a pair that doesn't fit before the old container is touched. Authelia's
+template is unchanged: `service_accounts` already denies the new bots there.
+**Evidence.** On the Mac, these compose files with throwaway data, LLDAP v0.6.4 and meowGram 3.0.1: with everything off both
+start and plain LDAP works; with LDAPS on both ports answer; the bot's password gets 201, the same message again makes no
+second one, a wrong password 401, an account outside the group, the reader and a person 403. With LLDAP stopped the chat
+server still starts and bots get 503. With a wrong key `prepare.sh` stops, LLDAP itself doesn't start, and
+`LLDAP_LDAPS_ENABLED=false` brings it back. tabbyTally 0.6.0's own sending code got a message through this fleet's Traefik version over
+HTTPS, and `refused` with a wrong password. Tests: 195 passed, 9 skipped;
+as root 163 passed, 41 skipped.
+**Not checked.** Any node, and the way from grinder to `meow.${DOMAIN}`.
+**How to undo.** Both switches to `false` and `up -d` (meowGram README, "Bots"), or revert the merge commit.
+**Where we stopped / next step.** Owner merges, makes the group and the accounts `toyger` (tabbyTally's bot) and `chartreux`
+(meowGram's directory reader) in LLDAP, then follows the meowGram README, "Bots", and the tabbyTally README, "Messages".
+Names: the owner left the choice to Claude, 2026-12-28.
 ## 2026-12-28 — meowGram pinned to 3.1.0 (Web Push, year-long web sign-in)
 
 **What:** `meowgram-server` and `meowgram-web` move from 3.0.1 to 3.1.0, pinned by digest (server `sha256:4ff47110…`, web `sha256:7a8c066d…`, read from GHCR for tag 3.1.0 after release run 52269414057 pushed them). Tag `v3.1.0` is at meowGram `447c4cb`.
