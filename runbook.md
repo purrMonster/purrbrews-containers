@@ -170,8 +170,10 @@ the password works; with it, somebody not yet connected is turned away; once con
 entries, and the password still worked; `--off` undid it. tabbyTally and meowGram's client got the same id for the person. One factor there.
 Fleet tests: 195 passed, 9 skipped; as root 163 passed, 41 skipped.
 **Not checked.** The nodes, the carrying of this secret between them, and two-factor.
-**How to undo.** `update-fleet.sh --back --node grinder`, then `./compose.sh tabbytally up -d --wait` on grinder; `--back --node percolator` for
-Authelia. Everybody's password works throughout.
+**How to undo.** Revert the merge commit and run the same update again. Everybody's password works throughout. Quicker, for tabbyTally only and until
+the next update carries the secret again: empty `TABBYTALLY_OIDC_CLIENT_SECRET` in its `secrets.env.local` on grinder, then
+`./compose.sh tabbytally up -d --wait`. Not `--back --node grinder` followed by an `up`: after earlier `--only` runs, `--back` goes to the commit
+before the first of them, and the `up` would then start an older tabbyTally on the newer database.
 **Where we stopped / next step.** Owner merges, updates authelia and tabbytally in one run (the secret needs both nodes), connects each person.
 Then meowGram 3.2.0 and tabbyTally 0.9.0, as a change of their own.
 
