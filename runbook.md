@@ -156,6 +156,28 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — meowGram 3.2.0 and tabbyTally 0.9.0: reminders in a private chat
+
+**What.** `meowgram-server` and `meowgram-web` move from 3.1.0 to 3.2.0, and tabbyTally from 0.8.0 to 0.9.0, by the digests on GHCR for
+those tags. tabbyTally gets one more optional question, `TABBYTALLY_MEOWGRAM_CHANNEL`, taken over from PR 234 (closed): a group for
+people who aren't connected to Authelia there. Blank keeps the lounge.
+**Why.** Owner, 2026-12-28: "have the bot create a chat with the corresponding user." 3.2.0 lets a bot write to one person; 0.9.0 uses it for
+everybody who signs in to tabbyTally through Authelia.
+**What it does when rolled out.** Chat is away for some seconds; the update script dumps meowGram's database first (schema 11 to 12) and
+tabbyTally's too. grinder asks tabbyTally's bot questions; until they are answered, tabbyTally and the apps with new secrets are held.
+No message goes out until the bots are on in meowGram and a person switches Reminders on.
+**Evidence.** On the Mac, this branch's LLDAP and meowGram files with throwaway data and the published images: 3.1.0, then 3.2.0 on the same
+database. tabbyTally 0.9.0's sending code reached two people, each in a chat of only them and the bot; a repeat made no second message;
+somebody who never opened meowGram, and somebody who left the chat, got nothing, and nothing went to the lounge instead. A wrong password and
+an account outside the bot group were refused. 3.1.0 did not start again on schema 12. 0.8.0 to 0.9.0 and back left tabbyTally's data
+identical (built from the same source before the release). Fleet tests: 195 passed, 9 skipped; as root 163 passed, 41 skipped.
+**Not checked.** The nodes, and a real reminder from grinder to `meow.${DOMAIN}`.
+**How to undo.** tabbyTally: pin 0.8.0 again and update; no migration came with 0.9.0. meowGram: 3.1.0 can't start on schema 12, so it needs
+the dump the update script kept in `/root/purrbrews-update/` on percolator, and messages since then are lost. To only stop the messages, set
+`MEOWGRAM_BOTS_ENABLED=false` (meowGram README, "Bots").
+**Where we stopped / next step.** Owner merges and runs the update, then in this order: connects each person (tabbyTally README, "Signing in"),
+LDAPS and the bots (meowGram README, "Bots", steps 2 to 5), Reminders.
+
 ## 2026-12-28 — tabbyTally: sign in with Authelia, passwords stay
 
 **What.** Authelia gets a client `tabbytally` (policy `household`, PKCE). Its secret is made on percolator and carried to grinder by

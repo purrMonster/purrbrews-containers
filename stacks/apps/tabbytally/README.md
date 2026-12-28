@@ -63,18 +63,28 @@ node, and the `https` address doesn't work from a container here, because the fi
 
 ## Messages
 
-tabbyTally can say in meowGram that payments need a bill or a note, or that a limit is passed. The message goes to the
-lounge, where the household reads it: a name, a count and a link, never a shop or an amount. Needs meowGram's bots on
-(`stacks/apps/meowgram/README.md`, "Bots"). Then, in `/opt/purrbrews/nodes/grinder`:
+tabbyTally can say in meowGram that payments need a bill or a note, or that a limit is passed: a count and a link, never a
+shop or an amount. Each person gets it in a private chat with `toyger`, which meowGram opens with the first message. That
+needs three things: the person is connected to Authelia here ("Signing in") and has signed in that way once, they have
+opened meowGram once, and meowGram's bots are on (`stacks/apps/meowgram/README.md`, "Bots").
+
+`./setup-secrets.sh`, or `scripts/update-fleet.sh` when it offers it, asks for the bot's name, its password and a group. The
+group can stay blank. To answer by hand, in `/opt/purrbrews/nodes/grinder`:
 
 ```bash
-./setup-secrets.sh                        # asks for the bot's name and password
+./setup-secrets.sh
 ./compose.sh tabbytally up -d --wait
 ```
 
-Each person switches the messages on under Settings, Reminders. They come between 8:00 and 23:00.
+Then each person switches the messages on under Settings, Reminders. They come between 8:00 and 23:00. A private message is
+never sent to a shared room instead: if meowGram has no chat for the person, or they left it, Settings says so.
 
-A question answered blank counts as answered. To be asked again, delete both `TABBYTALLY_MEOWGRAM_` lines from this folder's
+**Connect a person before they switch the messages on.** For somebody with only a password here, the messages go to the
+lounge, where the household reads them, with their name. To send those to a group instead: once `toyger` is known to
+meowGram (its "Bots", step 5), add it to the group there, set `TABBYTALLY_MEOWGRAM_CHANNEL` in this folder's
+`secrets.env.local` to the group's id, and run the second command.
+
+A question answered blank counts as answered. To be asked again, delete the `TABBYTALLY_MEOWGRAM_` lines from this folder's
 `secrets.env.local` and run the same two commands. Answering blank then is also how to switch the messages off for everyone.
 
 ## Is it working?

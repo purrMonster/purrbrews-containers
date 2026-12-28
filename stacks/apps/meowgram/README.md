@@ -155,8 +155,7 @@ dump above first; `return_to_2.0.0.sql` still works from 11.
 The signing key is made on percolator by `prepare.sh`, the first time `compose.sh`
 starts meowGram: `/srv/data/meowgram/secrets/web-push-key.pem`, owner 10001, mode 440.
 It's never made again, because a new key means everyone turns notifications on
-again. It's in the backup with the other secrets. The fleet pins 3.1.0 since
-2026-12-28. After the rollout:
+again. It's in the backup with the other secrets. After the rollout:
 
 ```bash
 # .env.local: MEOWGRAM_WEB_PUSH_ENABLED=true
@@ -164,6 +163,14 @@ again. It's in the backup with the other secrets. The fleet pins 3.1.0 since
 ```
 
 **Way back:** `false` and `up -d` again; the app hides the option.
+
+### 3.2: bots write to one person
+
+A bot can send a message to one person, and meowGram opens their private chat with it by itself. tabbyTally's reminders
+use it. No new settings; it does nothing until the bots are on. The person has to have opened meowGram once. Leaving the
+chat stops the bot's messages, until the person starts a chat with it again.
+
+Schema 11 → 12 (one new table), and 3.1.0 can't start on it, so the dump above is the way back.
 
 ## Bots
 
@@ -216,7 +223,8 @@ the files aren't read then.
 - With bots on, a missing password file or certificate keeps the whole server from starting, chat included. A stopped LLDAP
   doesn't: people chat on and bots get 503 until it's back.
 - Bots read and write in the lounge, where the whole household reads, and in the groups a person has added them to;
-  any other group answers `403`. pourOver reads both (`scope=member`); tabbyTally only writes.
+  any other group answers `403`. pourOver reads both (`scope=member`); tabbyTally only writes. From 3.2 a bot can also write to
+  one person, in a private chat of just those two.
 
 ## Gotchas
 
