@@ -6,7 +6,7 @@
 # Forgejo's own login is the gate; registration is off and nothing shows without signing in.
 services:
   forgejo:
-    image: codeberg.org/forgejo/forgejo:16.0.6@sha256:e2c34a699543ca8a00217ee9ab2bea5feedc98bd6d0ea95ec287d3b7ae1355c6
+    image: codeberg.org/forgejo/forgejo:17.0.5@sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5
     container_name: forgejo
     restart: unless-stopped
     mem_limit: 512m
