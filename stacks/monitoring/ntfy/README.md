@@ -70,6 +70,9 @@ NTFY_EXTRA_TOKENS='netalertx:tk_…:netalertx'
 
 Then run `./setup-secrets.sh && ./compose.sh ntfy up -d`.
 
+**Someone's own luwak briefing** needs a topic only they read: `luwak:<topic>:wo,<them>:<topic>:ro` in `NTFY_EXTRA_ACCESS`, and their
+user in `NTFY_EXTRA_USERS`. luwak's own account stays built in.
+
 **Removing someone from the config deletes the account** on the next start.
 
 To change the `barista` password, set a new `NTFY_ADMIN_PASSWORD`, delete the

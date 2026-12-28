@@ -1,0 +1,6 @@
+# luwak: only what was typed for the people added here (their connections, with tokens). The rest it makes again.
+# `optional`: the folder exists once someone was added.
+path    luwak/people  optional
+exclude luwak/people/*/sources
+exclude luwak/people/*/private.db*
+exclude luwak/people/*/failures.jsonl

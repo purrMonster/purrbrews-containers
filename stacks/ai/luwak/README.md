@@ -11,7 +11,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 | Port | `:8791` → 8000, for Gatus on sieve, the spoken briefing from Home Assistant on cellar, and purrCafe on percolator (`./firewall`) |
 | Reads | The public purrMonster repos in `config/sources.yaml`, again every night at 03:30 |
 | Talks to | GitHub, Claude (the owner's own plan, 100 questions a day at most), the embedding worker; when set up, Home Assistant, Vikunja, ntfy and your mailbox; with private notes on, Forgejo and Venice |
-| Data | `/srv/data/luwak`: copies of the repos, the search index and the failure log. No backup; it makes the first two again |
+| Data | `/srv/data/luwak`: copies of the repos, the search index and the failure log. Only `people/` is backed up; it makes the rest again |
 
 **Private notes are off** until you do the steps under Private notes below.
 
@@ -19,7 +19,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 
 1. **The image.** If the package is private, `sudo docker login ghcr.io` on grinder with a token that can only read packages.
 2. **Claude.** On your own computer run `claude setup-token` and keep the result for the setup questions. It uses your
-   plan, so luwak answers one Open WebUI account only.
+   plan, so Claude answers one Open WebUI account only.
 3. **Your Open WebUI email.** Open WebUI signs in with Authelia, so it is your email in LLDAP.
 
 4. **For the house and the briefing**. Press Enter for each one you don't have yet; that part is then off.
@@ -60,7 +60,11 @@ At `chat.${DOMAIN}`, as the admin: Admin Panel → Settings → Connections → 
 - **URL:** `http://luwak:8000/v1`
 - **Key:** the value of `LUWAK_API_KEY`. Show it on grinder with
   `grep LUWAK_API_KEY /opt/purrbrews/stacks/ai/luwak/secrets.env.local`, and paste it nowhere else.
-- **Custom header**, on this connection only: `{"X-OpenWebUI-User-Email": "{{USER_EMAIL}}"}`
+- **Custom headers**, on this connection only. They tell luwak who is asking and which groups they are in:
+
+  ```json
+  {"X-OpenWebUI-User-Email": "{{USER_EMAIL}}", "X-OpenWebUI-User-Id": "{{USER_ID}}", "X-OpenWebUI-User-Groups": "{{USER_GROUPS}}"}
+  ```
 
 In Settings → Interface, turn off everything under Generation (titles, tags, follow-ups, autocomplete, search queries). Never give
 those another model: they send it the chat, and LiteLLM's model is in the cloud.
@@ -92,6 +96,45 @@ In this order:
 **Off again:** empty `LUWAK_VENICE_KEY` in `secrets.env.local`, then `./compose.sh luwak up -d`. luwak deletes its copy of the
 vault and its index. Answers already given stay in Open WebUI's chats and their backups until you delete them.
 
+## The house: `purrbrews_household` only
+
+From 0.4.0, luwak switches lights and sends Tingu only for members of LLDAP's household group, the owner too. In this order, or
+the owner loses house control in the chat until it is done:
+
+1. `./compose.sh openwebui up -d`, then sign out of the chat and in again. Admin Panel → Users → Groups now shows the group with
+   its members.
+2. Set the three headers above.
+3. `./compose.sh luwak up -d`.
+
+- [ ] "Turn on the corridor light" works for a member.
+- [ ] After taking someone out of the group in LLDAP and a new sign-in, luwak says they aren't in the group.
+
+Someone taken out keeps house control in the chat until they next sign in there.
+
+## Someone else
+
+Everyone gets a space of their own: notes, tasks, email, money and briefing. Only Venice answers them, on this node's key.
+On grinder, as `barista` in `/opt/purrbrews/nodes/grinder`:
+
+1. **They** sign in to the chat once, and make their vault and its `luwak` token in Forgejo ([its README](../../apps/forgejo/README.md),
+   "A vault for someone else").
+2. **The models:** Admin Panel → Settings → Models → `luwak-public` and `luwak-private` → Access → add the household group.
+3. **Their briefing on the phone** (skip it if they don't want one): on sieve, a user and a hard-to-guess topic for them in
+   `NTFY_EXTRA_USERS` and `NTFY_EXTRA_ACCESS`, with `luwak:<topic>:wo,<them>:<topic>:ro` ([ntfy](../../monitoring/ntfy/README.md)).
+4. **Add them.** It asks for each connection; Enter leaves one off. They can type their own tokens; nothing is shown.
+
+   ```bash
+   ./compose.sh luwak exec luwak python -m luwak.people add <name>
+   ```
+
+5. `./compose.sh luwak exec luwak python -m luwak.people off <name>` stops it at once and deletes nothing. `list`, `set`, `on` and `delete` are
+   there too.
+
+- [ ] They ask `luwak-private` about one of their notes and get it. The owner asks the same and doesn't.
+- [ ] "Briefing" shows their own things, or "Not connected yet".
+
+No names in this repo: they stay in `/srv/data/luwak/people`, which the nightly backup takes along.
+
 ## Is it working?
 
 ```bash
@@ -100,7 +143,7 @@ sudo docker logs luwak --tail 20
 ```
 
 Then pick `luwak-public` in Open WebUI and ask "Which node runs Vaultwarden?". The answer should be percolator, with a
-link to the note. From another account the same question gets "luwak only answers its owner."
+link to the note. An account that wasn't added gets no answer.
 
 ## Things worth knowing
 

@@ -6,7 +6,7 @@
 # collector that refreshes the page's facts once a minute.
 #
 # LAN and tailnet only, like Forgejo: the page shows note titles. Two ways in:
-#   the page   Authelia, then only the owner's login (MEOWMERY_OWNER); other household logins get 401
+#   the page   Authelia, then the owner's login (MEOWMERY_OWNER) and the people added here; others get 401
 #   /api/v1    no Authelia (phones and scripts can't follow a login page): meowmery's own tokens
 # X-Proxy-Key tells meowmery that a login header came through Traefik. Without it any container on
 # this network could send Remote-User. The API route removes both headers, so there only a token counts.
