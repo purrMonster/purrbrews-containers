@@ -524,7 +524,7 @@ class Layout(unittest.TestCase):
                 self.assertNotIn('percolator', [n for name in users for n in self.runs_on(name)])
         carried = {name for name, keys in others.items()
                    if any(f[1:4] == ['from', 'percolator', 'authelia'] for f in keys.values())}
-        self.assertEqual(carried, {'komodo', 'paperless', 'immich'})
+        self.assertEqual(carried, {'komodo', 'paperless', 'immich', 'tabbytally'})
 
     # Every registry image by tag and digest: the tag says what it is, the digest
     # makes a routine pull change nothing (a `main` or `latest` included), and
@@ -848,7 +848,7 @@ class Secrets(unittest.TestCase):
         self.assertEqual((app('vaultwarden', root) / 'secrets.env.local').stat().st_mode & 0o777, 0o600)
         # Only percolator's apps got a secrets file: another node's are untouched. Paperless and
         # Immich (grinder) used to get one with a value of their own for Authelia to hash.
-        for other in ('pihole', 'paperless', 'immich'):
+        for other in ('pihole', 'paperless', 'immich', 'tabbytally'):
             self.assertFalse((app(other, root) / 'secrets.env.local').exists(), other)
         before = {f: f.read_text() for f in (root / 'stacks').glob('*/*/secrets.env.local')}
         self.assertGreater(len(before), 10)
@@ -884,7 +884,8 @@ class Secrets(unittest.TestCase):
                 self.assertTrue(authelia[key].endswith('$fixture-' + plain), 'the hash is of another value')
         # grinder takes Paperless's and Immich's from percolator: blank until update-fleet.sh carries it
         grinder_root, _ = self.generate('grinder')
-        for name, key in [('paperless', 'PAPERLESS_OIDC_CLIENT_SECRET'), ('immich', 'IMMICH_OIDC_CLIENT_SECRET')]:
+        for name, key in [('paperless', 'PAPERLESS_OIDC_CLIENT_SECRET'), ('immich', 'IMMICH_OIDC_CLIENT_SECRET'),
+                          ('tabbytally', 'TABBYTALLY_OIDC_CLIENT_SECRET')]:
             self.assertEqual(self.env(app(name, grinder_root) / 'secrets.env.local')[key], '', name)
 
     def test_a_stale_hash_from_before_the_carry_is_remade_once(self):

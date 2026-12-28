@@ -10,7 +10,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 |---|---|
 | URL | `https://tabbytally.${DOMAIN}`, on the LAN and the tailnet only; no direct port |
 | Data | `/srv/data/tabbytally`: `db` (PostgreSQL) and `keys` (made on first start) |
-| Sign-in | Its own usernames and passwords |
+| Sign-in | Authelia (OIDC), for accounts connected to it, or its own usernames and passwords |
 | Memory | About 180 MB in all, measured empty |
 | Talks to | The mailboxes people connect, over IMAP; meowGram, once its bot is set. No AI model |
 
@@ -33,6 +33,23 @@ mochaPot. Recreate Gatus on sieve for its new check.
 
 Then sign in and connect a mailbox under Settings, Mailboxes, with an app password. Under Ahead, type each account's
 balance and add the bills. Without a typed balance the briefing has no balance line.
+
+## Signing in
+
+Authelia and the app's own passwords both work; the password is the way in if Authelia is down. Only people who are already in
+the app get in: Authelia never makes an account here (`OIDC_SIGNUP` stays off). To connect somebody, once, as `barista` in
+`/opt/purrbrews/nodes/grinder`:
+
+```bash
+./compose.sh tabbytally run --rm --no-deps setup people                  # who is there, and how they sign in
+./compose.sh tabbytally run --rm --no-deps setup people oidc USERNAME    # USERNAME has to be the one in Authelia too
+```
+
+Then they choose "Sign in with Authelia" on the sign-in page. That first time ties their existing account, with everything in
+it, to their Authelia account; the password stays. `people oidc USERNAME --off` undoes it, and signs them out.
+
+The secret is made on percolator and carried here by `scripts/update-fleet.sh`. Without it the app starts with passwords only.
+meowGram's private chats (tabbyTally 0.9.0, meowGram 3.2.0) need this: both apps then know a person by Authelia's id.
 
 ## The key for luwak
 
@@ -111,8 +128,6 @@ To remove the app, `./compose.sh tabbytally down` before going back to a commit 
 
 ## Things worth knowing
 
-- **Sign in with Authelia** is built into the app and off here. It needs a client in Authelia's config and a secret; how is in
-  the app's `ledger/README.md`.
 - **Assistants** can read a person's ledger at `https://tabbytally.${DOMAIN}/mcp` with a key from Settings, Assistants. Read
   only, and only from the LAN or the tailnet. What an assistant reads goes to the company that runs its model. Authelia in
   front of this host would turn those keys away.
