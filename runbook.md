@@ -54,8 +54,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] Close the open Dependabot PRs once this branch is merged; they target the old paths (owner)
 - [x] First CI run on this layout: `tests` passed on PR #92's head c024bd3, including the root-only run (checked 2026-11-17 16:25 UTC)
 - [x] OpenCloud to 9.1.1, the production line (owner asked, 2026-11-17; notes read, `docs/image-updates-2026-11.md`)
-- [ ] n8n 3.x: only betas so far (2.48.4 is the newest stable); move once a stable 3.x is out, planned for early December. Check its SSRF list against tailnet addresses (`docs/image-updates-2026-11.md`)
-  2026-12-28: moot once n8n is retired (branch `claude/retire-n8n-actualbudget`); drop this line when that merges
+- [x] n8n 3.x, no longer needed: n8n left the fleet (PR #225, merged 2026-12-28). Was: only betas so far (2.48.4 is the newest stable); move once a stable 3.x is out, planned for early December. Check its SSRF list against tailnet addresses (`docs/image-updates-2026-11.md`)
 - [ ] OpenCloud 9.1: check the custom CSP lets Excalidraw, Apollon and previews load (phase 8, on grinder)
 
 **Phases 2 and 3: sieve, cellar** (phases renumbered 2026-11-22: backups are now 4, before percolator)
@@ -151,7 +150,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [x] W5: the payload's `tailnet` step, and the Remote Desktop grant out of `tailscale/policy.hujson` (2026-11-18 entry). Tested against stand-in commands; not run on a machine
 - [ ] Tailnet, phase 10: the policy pasted and split DNS set in the admin console, then each node `--only tailnet`, americano and the phone; the checks in tailscale/README.md, "Is it working?" (owner)
 - [ ] Cloudflare tunnel routes in one pass; then the visitor-address check
-  2026-12-28: routes done in the dashboard on 2026-12-27 (16 routes, listed in `stacks/network/cloudflared/README.md` once PR #223 is in). 14 loaded from outside that day; homepage and actualbudget weren't tried. Left: the visitor-address check
+  2026-12-28: routes done in the dashboard on 2026-12-27 (16 routes, listed in `stacks/network/cloudflared/README.md`). 14 loaded from outside that day; homepage and actualbudget weren't tried. Left: the visitor-address check
 - [ ] Two-factor in Authelia once every account has enrolled
   2026-12-28: PR #165 is ready and held until every account has enrolled (owner). More urgent now that the tunnel is live
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
