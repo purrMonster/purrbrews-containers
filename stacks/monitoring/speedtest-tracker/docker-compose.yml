@@ -7,7 +7,7 @@
 # Image: lscr.io/linuxserver/speedtest-tracker.
 services:
   speedtest-tracker:
-    image: lscr.io/linuxserver/speedtest-tracker:v1.15.1-ls181@sha256:b7833e43bcf53859efd08605a48740a5cfa741916019373e4dbe730fc59bedf0
+    image: lscr.io/linuxserver/speedtest-tracker:v1.15.3-ls189@sha256:60bc15f1b022a47571999bc139d0bf2c842ea98b60f227f274ba3cc6c21adc23
     container_name: speedtest-tracker
     environment:
       TZ: ${TZ}
