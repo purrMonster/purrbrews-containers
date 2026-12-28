@@ -156,6 +156,15 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — pourOver's bot in meowGram (issue 76 in meowGram), on top of the bots entry below
+
+**What.** pourOver gets its own bot, `bengal` (`service_accounts`, `meowgram_bot_accounts`), with an avatar, a row in the LLDAP README and a step in meowGram's "Bots". pourOver's four meowGram questions now say what to answer (`https://meow.` and the domain, `bengal`, the group blank), and its README step 4 says how to be asked again when they were answered blank before.
+**Why.** Requirement #11: pourOver reads and answers messages in meowGram. The owner chose to keep the bots branch below and add pourOver on top (2026-12-28). pourOver 0.1.3 (pourOver PR 22) reads the lounge and every group `bengal` is added to, and answers in the same chat.
+**Evidence.** Docs and prompts only; `python -m pytest tests` as below. Bengal avatar rendered from its SVG to a 256 px JPEG.
+**Not checked.** Any node; pourOver 0.1.3 isn't tagged yet.
+**How to undo.** Revert. On the node, blank pourOver's four answers; disable `bengal` in LLDAP.
+**Where we stopped / next step.** Owner merges the bots PR, this one and pourOver PR 22, tags pourOver `v0.1.3` (the pin follows), then meowgram/README.md, "Bots", steps 1 to 6.
+
 ## 2026-12-28 — meowGram bots and LDAPS for them, prepared and off
 
 **What.** tabbyTally can message its people through meowGram once three switches are set. LLDAP can listen on LDAPS

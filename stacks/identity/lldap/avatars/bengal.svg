@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- bengal: pourOver's bot in meowGram. A Bengal (the spotted, rosetted breed) holding up a
+       task list with ticks, because its one job is turning messages into well-filed tasks. -->
+  <!-- background -->
+  <rect width="512" height="512" fill="#2f4858"/>
+  <circle cx="256" cy="256" r="236" fill="#3e6274"/>
+
+  <!-- body / shoulders -->
+  <ellipse cx="256" cy="500" rx="190" ry="130" fill="#c9923e"/>
+  <ellipse cx="256" cy="476" rx="78" ry="56" fill="#f2e2c4"/>
+
+  <!-- ears -->
+  <path d="M136 212 Q126 132 150 94 Q198 116 222 158 Z" fill="#d8a14a"/>
+  <path d="M376 212 Q386 132 362 94 Q314 116 290 158 Z" fill="#d8a14a"/>
+  <path d="M152 192 Q146 138 160 114 Q190 130 204 158 Z" fill="#d6aaa2"/>
+  <path d="M360 192 Q366 138 352 114 Q322 130 308 158 Z" fill="#d6aaa2"/>
+
+  <!-- head -->
+  <ellipse cx="256" cy="268" rx="144" ry="134" fill="#d8a14a"/>
+
+  <!-- rosettes: a dark ring around a warmer middle, the Bengal's mark -->
+  <g>
+    <g fill="#5a3418">
+      <ellipse cx="256" cy="168" rx="20" ry="14"/>
+      <ellipse cx="210" cy="180" rx="15" ry="11"/>
+      <ellipse cx="302" cy="180" rx="15" ry="11"/>
+      <ellipse cx="140" cy="262" rx="15" ry="12"/>
+      <ellipse cx="372" cy="262" rx="15" ry="12"/>
+      <ellipse cx="150" cy="306" rx="12" ry="10"/>
+      <ellipse cx="362" cy="306" rx="12" ry="10"/>
+      <ellipse cx="120" cy="462" rx="22" ry="15"/>
+      <ellipse cx="392" cy="462" rx="22" ry="15"/>
+      <ellipse cx="166" cy="430" rx="15" ry="11"/>
+      <ellipse cx="346" cy="430" rx="15" ry="11"/>
+    </g>
+    <g fill="#b9772f">
+      <ellipse cx="256" cy="168" rx="11" ry="7"/>
+      <ellipse cx="140" cy="262" rx="8" ry="6"/>
+      <ellipse cx="372" cy="262" rx="8" ry="6"/>
+      <ellipse cx="120" cy="462" rx="12" ry="8"/>
+      <ellipse cx="392" cy="462" rx="12" ry="8"/>
+    </g>
+  </g>
+
+  <!-- muzzle -->
+  <ellipse cx="230" cy="330" rx="42" ry="32" fill="#f6e9d2"/>
+  <ellipse cx="282" cy="330" rx="42" ry="32" fill="#f6e9d2"/>
+
+  <!-- eyes -->
+  <circle cx="198" cy="256" r="36" fill="#f4f1e8"/>
+  <circle cx="314" cy="256" r="36" fill="#f4f1e8"/>
+  <circle cx="198" cy="258" r="29" fill="#6fa65a"/>
+  <circle cx="314" cy="258" r="29" fill="#6fa65a"/>
+  <ellipse cx="198" cy="260" rx="10" ry="21" fill="#1d1d1f"/>
+  <ellipse cx="314" cy="260" rx="10" ry="21" fill="#1d1d1f"/>
+  <circle cx="208" cy="246" r="7" fill="#ffffff"/>
+  <circle cx="324" cy="246" r="7" fill="#ffffff"/>
+
+  <!-- nose and mouth -->
+  <path d="M243 308 L269 308 L256 323 Z" fill="#b5605a"/>
+  <path d="M256 323 Q254 342 232 344" fill="none" stroke="#5a3418" stroke-width="5" stroke-linecap="round"/>
+  <path d="M256 323 Q258 342 280 344" fill="none" stroke="#5a3418" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- whiskers -->
+  <g stroke="#f8f9fa" stroke-width="3" stroke-linecap="round" opacity="0.9">
+    <path d="M190 330 L112 316"/><path d="M190 340 L108 342"/><path d="M192 350 L116 368"/>
+    <path d="M322 330 L400 316"/><path d="M322 340 L404 342"/><path d="M320 350 L396 368"/>
+  </g>
+
+  <!-- the prop: a task list with ticks -->
+  <g transform="translate(256 448) rotate(-6)">
+    <rect x="-44" y="-50" width="88" height="100" rx="8" fill="#fbfaf5"/>
+    <rect x="-16" y="-58" width="32" height="14" rx="5" fill="#7c8a94"/>
+    <g fill="none" stroke="#5f9c4c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-32 -22 L-25 -14 L-14 -30"/>
+      <path d="M-32 6 L-25 14 L-14 -2"/>
+    </g>
+    <rect x="-32" y="28" width="14" height="14" rx="3" fill="none" stroke="#7c8a94" stroke-width="4"/>
+    <g fill="#7c8a94">
+      <rect x="-4" y="-26" width="34" height="7" rx="3"/>
+      <rect x="-4" y="2" width="28" height="7" rx="3"/>
+      <rect x="-4" y="31" width="32" height="7" rx="3"/>
+    </g>
+  </g>
+</svg>
