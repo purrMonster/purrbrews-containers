@@ -128,7 +128,7 @@ class DNS(unittest.TestCase):
         # Which node answers for a name comes from node.conf: the node whose APPS runs the app.
         lines, hosts = dns.records(ROOT, 'example.test', io.StringIO(FLEET), '192.168.1.20 americano')
         for host, ip in [('authelia', 11), ('opencloud', 14), ('immich', 14), ('paperless', 14), ('karakeep', 13), ('traccar', 13), ('esphome', 12), ('speedtest', 10), ('radicale', 11), ('komodo', 12), ('homeassistant', 12),
-                         ('n8n', 14), ('llm', 14), ('pihole', 10), ('pihole-mochapot', 13)]:
+                         ('llm', 14), ('pihole', 10), ('pihole-mochapot', 13)]:
             self.assertIn(f'address=/{host}.example.test/192.168.1.{ip}', lines)
             self.assertIn(f'local=/{host}.example.test/', lines)
         self.assertIn('filter-AAAA', lines)
@@ -501,7 +501,7 @@ class Layout(unittest.TestCase):
         order = [f[0] for f in specs]
         lines = {f[0]: f for f in specs}
         hashed = re.findall(r"client_secret: '\$\{([A-Z_]+)_HASH\}'", template)
-        self.assertGreaterEqual(len(hashed), 8)
+        self.assertGreaterEqual(len(hashed), 7)  # 8 until Actual Budget's client left (2026-12-28)
         others = {s.parent.name: {f[0]: f for f in self.spec_lines(s)}
                   for s in STACKS.glob('*/*/secrets.conf') if s.parent.name != 'authelia'}
         for plain in hashed:
@@ -1138,13 +1138,13 @@ class Backup(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
         root = copy_repo(tmp)
-        spec = root / 'stacks/automation/n8n/backup'
-        for bad in ['tar n8n', 'path /etc', 'path ../../etc', 'sqlite n8n', 'pg a b c', 'exclude cache/../../x']:
+        spec = app('paperless', root) / 'backup'
+        for bad in ['tar paperless', 'path /etc', 'path ../../etc', 'sqlite paperless', 'pg a b c', 'exclude cache/../../x']:
             with self.subTest(line=bad):
                 spec.write_text(bad + '\n')
                 result = self.plan('grinder', root)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('n8n/backup', result.stderr)
+                self.assertIn('paperless/backup', result.stderr)
 
     def test_excludes_are_scoped_to_their_app(self):
         out = self.plan('percolator').stdout
@@ -1386,6 +1386,14 @@ class Backup(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp)
         tmp.chmod(0o755)
         root = copy_repo(tmp)
+        # Actual Budget left the fleet (2026-12-28), but its spec is the one with a glob
+        # over several live SQLite files, so it stays here as a fixture.
+        fixture = root / 'stacks/apps/actualbudget'
+        fixture.mkdir()
+        (fixture / 'backup').write_text('sqlite  account  actualbudget/server-files/account.sqlite\n'
+                                        'sqlite  groups   actualbudget/user-files/group-*.sqlite  optional\n'
+                                        'path    actualbudget/user-files\n'
+                                        'exclude group-*.sqlite*\n')
         data, repo, dumps = tmp / 'data', tmp / 'repo', tmp / 'dumps'
         sql = 'pragma journal_mode=wal; create table m(x); insert into m values ({});'
         files = {'actualbudget/server-files/account.sqlite': 1, 'actualbudget/user-files/group-abc.sqlite': 2,
@@ -1712,7 +1720,7 @@ class Tunnel(unittest.TestCase):
 
     TEMPLATE = app('cloudflared') / 'config' / 'config.yml.template'
     # Not admin-only in Authelia, but kept off the internet anyway (reasons in the template).
-    NOT_PUBLIC = {'lldap', 'n8n', 'esphome', 'speedtest', 'git', 'meowmery', 'tabbytally'}
+    NOT_PUBLIC = {'lldap', 'esphome', 'speedtest', 'git', 'meowmery', 'tabbytally'}
 
     def routed_hosts(self):
         names = set()

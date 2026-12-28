@@ -128,7 +128,6 @@ sudo docker exec authelia authelia storage user webauthn delete <login> --all --
 | `mealie` | Mealie | percolator | `client_secret_basic` | yes | the app |
 | `openwebui` | Open WebUI | grinder | `none` (public) | S256 | no secret |
 | `vikunja` | Vikunja | percolator | `client_secret_basic` | no (unsupported) | the app |
-| `actual-budget` | Actual Budget | percolator | `client_secret_basic` | no | the app |
 | `homeassistant` | Home Assistant | cellar | `client_secret_post` | yes | here, copied by hand into its `secrets.yaml` |
 | `komodo` | Komodo | cellar | `client_secret_basic` | yes | here, carried to cellar |
 | `freshrss` | FreshRSS | percolator | `client_secret_basic` | no | the app |

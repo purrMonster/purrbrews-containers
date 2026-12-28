@@ -460,11 +460,6 @@ endpoints:
     enabled: ${GATUS_WATCH_PERCOLATOR}
   - <<: *own-login
     group: "apps: percolator"
-    name: actualbudget
-    url: "https://actualbudget.${DOMAIN}/"
-    enabled: ${GATUS_WATCH_PERCOLATOR}
-  - <<: *own-login
-    group: "apps: percolator"
     name: freshrss
     url: "https://freshrss.${DOMAIN}/"
     enabled: ${GATUS_WATCH_PERCOLATOR}
@@ -590,11 +585,6 @@ endpoints:
     group: "apps: grinder"
     name: llm
     url: "https://llm.${DOMAIN}/health/liveliness"
-    enabled: ${GATUS_WATCH_GRINDER}
-  - <<: *behind-sso
-    group: "apps: grinder"
-    name: n8n
-    url: "https://n8n.${DOMAIN}/"
     enabled: ${GATUS_WATCH_GRINDER}
   # luwak has no route either (people reach it through Open WebUI): checked on its port, open to sieve only.
   - name: luwak

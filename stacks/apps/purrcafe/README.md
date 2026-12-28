@@ -1,6 +1,6 @@
 # purrCafe
 
-The household dashboard: home sensors and switches, the month's budget, each
+The household dashboard: home sensors and switches, each person's money (tabbyTally), each
 person's own inbox, fleet reachability and a shortcut to every app, plus a
 `/wall` view for the kiosk that never sees personal data. Built in its own repo,
 [purrMonster/purrCafe](https://github.com/purrMonster/purrCafe); here it's a
@@ -12,14 +12,13 @@ published image like any other.
 | URL | `https://cafe.${DOMAIN}` — `/wall` for the kiosk |
 | Auth | Authelia ForwardAuth: admins + household; the wall group on this host only |
 | Data | `/srv/data/purrcafe/data` (encrypted mailboxes, budget cache), `/srv/data/purrcafe/config/home.json` |
-| Secrets | `CAFE_APP_ENCRYPTION_KEY` (generated); optional tokens for Home Assistant, Actual, Gatus and luwak |
+| Secrets | `CAFE_APP_ENCRYPTION_KEY` (generated); optional tokens for Home Assistant, Gatus and luwak |
 
 ## How it's wired
 
 | Panel | Source | How Café reaches it |
 |---|---|---|
 | Home | Home Assistant on cellar | `http://${CELLAR_LAN_IP}:8123` with a token (like persianPerch) |
-| Budget | Actual Budget, here | `http://actualbudget:5006` on `proxy`; read-only |
 | Money | tabbyTally on grinder | `https://tabbytally.${DOMAIN}`; each person's own briefing key, typed in *Settings* |
 | Today | luwak on grinder | `http://${GRINDER_LAN_IP}:8791` with its speak key; counts only, for admins |
 | Inbox | each person's own IMAP mailbox | `CAFE_MAIL_IMAP_HOST`; each person connects their own in *Settings* |
@@ -45,18 +44,15 @@ but for Café that would let any container on `proxy` sign in as anyone.
 
 Then, one panel at a time (each: fill in, `./setup-secrets.sh`, `./compose.sh purrcafe up -d`):
 
-1. **Budget.** Sign in to Actual as its owner. *Settings → Show advanced settings*
-   gives the Sync ID; the session token is the `X-ACTUAL-TOKEN` header of any
-   `/sync/` request in the browser's network tab. Both go in at the setup prompt.
-2. **Home.** In Home Assistant, a **non-admin** user for the dashboard (name it
+1. **Home.** In Home Assistant, a **non-admin** user for the dashboard (name it
    after a cat breed), then *Profile → Security → Long-lived access token*.
    Choose entities in `/srv/data/purrcafe/config/home.json` (format:
    [purrCafe's CONFIGURATION.md](https://github.com/purrMonster/purrCafe/blob/main/docs/CONFIGURATION.md#home-assistant)).
    Read-only unless an entity lists `actions`; locks, alarms and covers are always refused.
-3. **Fleet.** An LLDAP service account in `perch_api_group` only (a cat breed
+2. **Fleet.** An LLDAP service account in `perch_api_group` only (a cat breed
    name), then its name and password at the setup prompt. `secrets.hook` builds
    the header.
-4. **Money**. In Café, *Settings → Your tabbyTally*: your briefing key. A person has one key
+3. **Money**. In Café, *Settings → Your tabbyTally*: your briefing key. A person has one key
    at a time and luwak uses yours, so enter the one luwak has (`LUWAK_TALLY_KEY` in grinder's
    `ai/luwak/secrets.env.local`). A new key would cut luwak off.
 5. **Today**. On grinder `sudo ./firewall.sh` lets percolator reach luwak. Then answer
@@ -91,6 +87,3 @@ is a bind mount anyway).
   answers in front of it.
 - **Rotating the encryption key** disconnects every saved mailbox; each person
   connects theirs again.
-- **The Actual session token expires** when that Actual session is signed out.
-  The budget panel then says so; paste a fresh one (delete its line from
-  `secrets.env.local`, `./setup-secrets.sh`, `up -d`).

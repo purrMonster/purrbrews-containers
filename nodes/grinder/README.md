@@ -21,9 +21,8 @@ mail through its relay.
 
 | App | URL | What it's for |
 |---|---|---|
-| n8n | `n8n.${DOMAIN}`, or `:5678` | Workflow automation; ties the rest together |
 | postgres-vector | — | Postgres + pgvector, the vector store |
-| embedding-worker | — | CPU embeddings for n8n, built here (`embedding-worker/Dockerfile`) |
+| embedding-worker | — | CPU embeddings for luwak's search, built here (`embedding-worker/Dockerfile`) |
 | [Immich](../../stacks/apps/immich/) | `immich.${DOMAIN}` (no direct port) | Photos and videos; its own login and Authelia OIDC |
 | [Immich ML](../../stacks/ai/immich-ml/) | — (only on `proxy`) | Faces and smart search for Immich, on the CPU |
 | [OpenCloud](../../stacks/apps/opencloud/) | `opencloud.${DOMAIN}` (no direct port) | Files, through Authelia OIDC |
@@ -38,8 +37,8 @@ mail through its relay.
 | Komodo Periphery | — | Lets Komodo on cellar manage this node's containers |
 | Scrutiny collector | — | SMART data for the hub on cellar |
 
-n8n and Open WebUI are behind Authelia on their hostnames and keep their own
-ports open to the LAN, each with a real login of its own, so the way in when
+Open WebUI is behind Authelia on its hostname and keeps its own
+port open to the LAN, with a real login of its own, so the way in when
 Authelia is down is never an open door. Immich, OpenCloud and Paperless have
 no direct port, only their routes, and their own sign-in (OIDC) instead of
 ForwardAuth. postgres-vector, the embedding worker and Immich ML aren't
@@ -63,14 +62,13 @@ sudo install -m 0644 /tmp/ca.crt /srv/data/mail-relay/tls-public/ca.crt
 
 `--all` goes in `node.conf` order: database and embedding worker first, then the
 apps, then Traefik and the agents (copy `stacks/fleet-management/komodo-periphery/keys/core.pub` from cellar
-first). `compose.sh` creates every data directory before its app starts, including
-n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
+first). `compose.sh` creates every data directory before its app starts, each
+with the owner its `data-dirs` file names.
 
 ## First visits
 
 | App | What to do |
 |---|---|
-| n8n | Create the owner account. |
 | Open WebUI | Accounts come from Authelia (`stacks/ai/openwebui`, the compose file). The first person to sign in becomes the admin, so the owner goes first. |
 | Immich, OpenCloud, Paperless | Each README's *First run*: sign in through Authelia; Immich's first account is its admin. |
 | embedding-worker | `sudo docker exec embedding-worker curl -s localhost:8000/health` |
@@ -93,7 +91,6 @@ n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
 
 | Path | Contents | Back up |
 |---|---|---|
-| `/srv/data/n8n` | workflows, credentials (encrypted with `N8N_ENCRYPTION_KEY`) | **yes**, and the key to flask |
 | `/srv/data/pourover` | pourOver's SQLite (command log, queue, confirms) | yes (a `.dump`); the tasks are in Vikunja |
 | `/srv/data/immich/library`, `immich/postgres` | photos, database | **yes** (database as a dump; thumbnails and encoded video excluded) |
 | `/srv/data/immich-ml/model-cache` | model weights | no; downloaded again |
@@ -117,6 +114,6 @@ n8n's, which has to belong to uid 1000 or n8n dies with `EACCES` on every start.
 - **Open WebUI can't reach Ollama once roastery binds it to localhost** behind its
   own Traefik and Authelia. That needs machine-to-machine auth that keeps Authelia
   in front; nothing exists yet, and there's no bypass on purpose.
-- **Unpinned images:** n8n (`latest`), Open WebUI (`main`).
+- **Unpinned images:** Open WebUI (`main`).
 - **Never turn on trusted-header SSO in Open WebUI** while `:8081` is published: any
   LAN client could forge the header.
