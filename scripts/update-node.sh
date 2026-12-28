@@ -25,7 +25,8 @@
 #      one (Authelia: can korat sign in; pourOver: is its token long enough), and an app whose image
 #      upgrade is gated (prepare.sh, docs/image-upgrades.md) whether the gate is open. A no holds that
 #      app, with the steps it prints; the others go on.
-#      Then pulls the images (a failed pull puts the checkout back; nothing restarted)
+#      Then pulls the images, and builds those built here (:local, grinder's embedding-worker); if one
+#      fails, the checkout goes back and nothing restarted
 #   3. a fresh database dump (./backup.sh dump) when an app with a database is about to change, read back,
 #      and a copy kept in /root/purrbrews-update/<time>, since the nightly dump replaces the dump store
 #   4. ./setup-secrets.sh (it renders the configs too), or only ./render-configs.sh while a setting waits
@@ -58,11 +59,14 @@ log()  { printf '\n\033[1;36m==>\033[0m %s\n' "$*"; }
 note() { printf '  %s\n' "$*"; }
 mark() { [[ "$*" != result\ * ]] || RESULT_MARKED=1; printf '@@%s\n' "$*"; }
 refuse() { printf '\nREFUSED: %s\n' "$*" >&2; mark result refused; exit 3; }
+UPDATED=0; STARTING=0   # this run only: apps it finished, and whether it has begun to restart one
 stop() {   # stop <what failed> [how to look]
   printf '\nSTOPPED: %s\n' "$1" >&2
   [[ -z "${2:-}" ]] || printf '  look: %s\n' "$2" >&2
-  if [[ -s "$STATE_HOME/current/done" ]]; then
+  if [[ $UPDATED -gt 0 ]]; then
     printf '  The apps before it are updated; nothing after it ran.\n' >&2
+  elif [[ $STARTING -eq 1 ]]; then
+    printf '  No other app was restarted on this node in this run.\n' >&2
   else
     printf '  Nothing was restarted on this node in this run.\n' >&2
   fi
@@ -115,6 +119,13 @@ changed_files() {  # changed_files <from> <to> <path>: files that matter to a ru
 pinned_images() {  # pinned_images <commit> <path>: literal image lines (none with a $ in them)
   git_r show "$1:$2/docker-compose.yml" 2>/dev/null \
     | sed -nE "s/^[[:space:]]*image:[[:space:]]*[\"']?([^\"' #]+).*/\1/p" | grep -v '\$' || true
+}
+
+# An image tagged :local is built on the node from the app's Dockerfile and is in no registry. A new build
+# keeps the tag, so compose up alone would go on with the old one: update and back both build first.
+# Docker's cache makes that quick when nothing the image is made of has changed.
+built_here() {  # built_here <commit> <path>: one of its images is
+  grep -q ':local$' < <(pinned_images "$1" "$2")
 }
 
 running_images() {  # running_images <path>: images of the app's running containers
@@ -576,7 +587,7 @@ do_setup() {
 }
 
 do_apply() {
-  local to="$1" from line app kind why held=() hold='' args failed_render=0 a pending trap_keys dump=()
+  local to="$1" from line app path kind why held=() hold='' args failed_render=0 a pending trap_keys dump=()
   guards "$to"
   FROM_HEAD="$(git_r rev-parse HEAD)"
   git_r merge-base --is-ancestor HEAD "$to" || refuse "this node is on a commit that $to doesn't contain."
@@ -631,9 +642,10 @@ do_apply() {
   for line in "${PLAN[@]}"; do
     app="${line%%|*}"
     [[ " ${held[*]} " != *" $app "* ]] || continue
-    pinned="$(pinned_images "$to" "$(app_path "$to" "$app")")"
+    path="$(app_path "$to" "$app")"
+    pinned="$(pinned_images "$to" "$path" | grep -v ':local$' || true)"
     if [[ -z "$pinned" ]]; then
-      note "$app: no pinned image to pull"
+      built_here "$to" "$path" || note "$app: no pinned image to pull"
       continue
     fi
     while IFS= read -r img; do
@@ -643,6 +655,18 @@ do_apply() {
              "for 'unauthorized': sudo docker login ghcr.io -u purrMonster (a read:packages token)"
       fi
     done <<< "$pinned"
+  done
+  # After every pull, so a failed download leaves no new build behind under the tag the app runs.
+  for line in "${PLAN[@]}"; do
+    app="${line%%|*}"
+    [[ " ${held[*]} " != *" $app "* ]] || continue
+    built_here "$to" "$(app_path "$to" "$app")" || continue
+    log "$app: building its image here (minutes, if what it's made of changed)"
+    if ! ./compose.sh "$app" build; then
+      git_r checkout -q --detach "$FROM_HEAD"
+      stop "couldn't build $app's image, so nothing restarted and the checkout is back." \
+           "the build's own output above; if a download failed, run the update again"
+    fi
   done
 
   local d keep=()
@@ -684,8 +708,10 @@ do_apply() {
       args+=(--force-recreate)
     fi
     log "$app: $why"
+    STARTING=1
     ./compose.sh "$app" "${args[@]}" || stop "$app didn't come up healthy." "./compose.sh $app ps; ./compose.sh $app logs --tail 50"
     note "$app is up"
+    UPDATED=$((UPDATED + 1))
     printf '%s %s\n' "$app" "$to" >> "$STATE_HOME/current/done"
     mark "done $app"
   done
@@ -725,7 +751,7 @@ do_back() {
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     app="${line%%|*}"
-    copy="$(sed -n "s/^$app //p" "$s/copies" 2>/dev/null | tail -n1)"
+    copy="$(sed -n "s/^$app //p" "$s/copies" 2>/dev/null | tail -n1 || true)"   # no copies file when nothing was dumped
     if [[ -n "$copy" ]]; then
       # Its database may have been changed for good by the new image; the old image can't be trusted on it.
       held+=("$app")
@@ -736,6 +762,10 @@ do_back() {
     path="$(app_path HEAD "$app")"
     [[ -n "$path" && -n "$(running_images "$path")" ]] || { note "$app isn't running; left alone"; continue; }
     log "$app"
+    if built_here HEAD "$path" && ! ./compose.sh "$app" build; then
+      printf '\nSTOPPED: %s could not be built as it was; it still runs the newer build\n' "$app" >&2
+      mark result failed; exit 1
+    fi
     ./compose.sh "$app" up -d --force-recreate --wait --wait-timeout "$WAIT" \
       || { printf '\nSTOPPED: %s did not come back\n' "$app" >&2; mark result failed; exit 1; }
   done < "$s/plan"
@@ -820,6 +850,7 @@ do_relay_set() {
   cd "$ROOT/nodes/$NODE"
   if [[ -f "$ROOT/$dir/docker-compose.yml" && -n "$(running_images "$dir")" ]]; then
     ./render-configs.sh > /dev/null || stop "render-configs failed after carrying $RELAY_KEY" "./render-configs.sh"
+    STARTING=1
     ./compose.sh "$RELAY_APP" up -d --force-recreate --wait --wait-timeout "$WAIT" \
       || stop "$RELAY_APP didn't come back after $RELAY_KEY was carried over." "./compose.sh $RELAY_APP logs --tail 50"
     note "$RELAY_APP restarted with it"
