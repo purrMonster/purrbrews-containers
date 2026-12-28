@@ -156,6 +156,21 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — tabbyTally 0.6.1: payments get sorted again
+
+**What.** The pin moves from 0.6.0 to 0.6.1, the digest the release run published and tested.
+**Why.** On grinder every payment stayed in "To sort" (owner, 2026-12-28): a person who was added had no categories, so
+nothing had anywhere to go (owner's output: 0 categories of their own, 109 payments to sort). 0.6.1 gives categories to
+everybody who has none and goes over the payments already there. What a person chose stays.
+**Evidence.** The release run for v0.6.1 passed: every test, then the published image started and a copy restored. On a
+made-up installation on the Mac, 0.6.0 to 0.6.1 and back worked.
+Fleet tests: 194 passed, 9 skipped; as root 162 passed, 41 skipped.
+**Not checked.** grinder's own data.
+**How to undo.** From the Mac `./scripts/update-fleet.sh --back --node grinder`, which leaves an app with a database on the
+new image; then on grinder, in `/opt/purrbrews/nodes/grinder`, `./compose.sh tabbytally up -d --wait`. That starts 0.6.0 on
+the same database, which is fine here because 0.6.1 has no migration. The new categories and sorted payments stay.
+**Where we stopped / next step.** Owner merges and updates grinder, only tabbyTally, then looks at "To sort".
+
 ## 2026-12-28 — meowGram: Web Push settings ready for 3.1, off until then
 
 **What:** meowGram's stack gets the three Web Push settings (`WEB_PUSH_ENABLED`, `WEB_PUSH_KEY_FILE`, `WEB_PUSH_SUBJECT`) and a `prepare.sh` that makes the signing key on percolator the first time `compose.sh` starts the app (`/srv/data/meowgram/secrets/web-push-key.pem`, P-256, owner 10001, mode 440, in the backup). New `.env.local` switch `MEOWGRAM_WEB_PUSH_ENABLED`, default `false`. The README's "3.1" section has the steps.
