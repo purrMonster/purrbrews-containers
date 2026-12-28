@@ -191,6 +191,44 @@ as root 163 passed, 41 skipped.
 **Where we stopped / next step.** Owner merges, makes the group and the accounts `toyger` (tabbyTally's bot) and `chartreux`
 (meowGram's directory reader) in LLDAP, then follows the meowGram README, "Bots", and the tabbyTally README, "Messages".
 Names: the owner left the choice to Claude, 2026-12-28.
+## 2026-12-28 — meowGram pinned to 3.1.0 (Web Push, year-long web sign-in)
+
+**What:** `meowgram-server` and `meowgram-web` move from 3.0.1 to 3.1.0, pinned by digest (server `sha256:4ff47110…`, web `sha256:7a8c066d…`, read from GHCR for tag 3.1.0 after release run 52269414057 pushed them). Tag `v3.1.0` is at meowGram `447c4cb`.
+
+**Why:** 3.1.0 is meowGram PRs 77 and 78: web windows take turns refreshing the sign-in, so the year-long refresh token from PR 222 holds; and Web Push, whose settings came in PR 227 and stay off.
+
+**Evidence:** both digests read from the registry for tag 3.1.0; `python3 -m pytest tests`: 158 passed, 45 skipped (as root). meowGram's own CI, including the 2.0.0 return drill from schema 11, passed on PR 77 and the release run's verify job.
+
+**Before the rollout:** the update script dumps meowGram first, as for any image change. 3.1.0 moves the schema from 10 to 11 (one new table); `return_to_2.0.0.sql` still works from 11.
+
+**Undo:** 3.0.1 won't start on schema 11 (it knows no migration 11), so going back means restoring the dump the update script took, then `--back` (docs/image-upgrades.md has the shape, as for Immich).
+
+**Not checked:** a run on percolator; Web Push on a real iPhone; the shared refresh in Safari.
+
+**Where we stopped / next step:** merge, roll out with the Mac script, then `MEOWGRAM_WEB_PUSH_ENABLED=true` and `./compose.sh meowgram up -d --wait` on percolator.
+## 2026-12-28 — pourOver 0.1.3 pinned: groups in meowGram, off until the bots are on
+
+**What.** The pin moves from 0.1.2 to 0.1.3 (`sha256:85d58678…`, the digest its v0.1.3 release run pushed, read again from GHCR).
+**Why.** 0.1.3 (pourOver PR 22, meowGram issue 76) reads meowGram's lounge and every group its bot is added to, and answers in the same chat. With pourOver's meowGram questions still blank, as now, nothing changes in what it does: the bot stays off. At start it adds one column to its outbox table; 0.1.2 ignores it. Separate from PR 230 (the bots), which waits for tabbyTally 0.8.0.
+**Evidence.** pourOver's CI and release run for v0.1.3 passed; the digest in the release log matches GHCR's for `0.1.3`, read the same way as 0.1.2's, which matches the old pin. Fleet tests: 194 passed, 9 skipped; as root 158 passed, 45 skipped.
+**Not checked.** grinder.
+**How to undo.** From the Mac `./scripts/update-fleet.sh --back --node grinder`, or pin 0.1.2 again; its database still works with 0.1.2.
+**Where we stopped / next step.** Owner merges and updates grinder (pourOver only, or with the next rollout). The bot comes with PR 230.
+
+## 2026-12-28 — tabbyTally 0.8.0: categories from your own payments, and notes that sort a payee
+
+**What.** The pin moves from 0.6.1 to 0.8.0 (0.7.0 was never released alone), the digest the release run published and tested.
+**Why.** Owner, 2026-12-28: most payments left in "To sort" are personal UPI, whose names say nothing. 0.7.0 proposes
+categories from a person's own payments, once, and changes nothing until they apply it. 0.8.0 sorts a payee's payments,
+later ones too, from a note written once.
+**Before this.** 0.6.1 runs on grinder and sorted some of what waited there (owner's output, 2026-12-28).
+**Evidence.** The release run for v0.8.0 passed. With the published images on the Mac and made-up data, 0.6.1 straight to 0.8.0 worked:
+a noted payee's payments were sorted and one without a note stayed. Going back to 0.6.1 left the data identical.
+Fleet tests: 194 passed, 9 skipped; as root 162 passed, 41 skipped.
+**Not checked.** grinder's own data.
+**How to undo.** As in the 0.6.1 entry below: `--back` from the Mac, then `./compose.sh tabbytally up -d --wait` on grinder.
+No migration, so 0.6.1 starts on the same database; what was sorted stays.
+**Where we stopped / next step.** Owner merges, updates only tabbyTally on grinder, then opens Today or Settings, Categories.
 
 ## 2026-12-28 — tabbyTally 0.6.1: payments get sorted again
 

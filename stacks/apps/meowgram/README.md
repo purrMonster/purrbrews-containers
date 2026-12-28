@@ -155,7 +155,8 @@ dump above first; `return_to_2.0.0.sql` still works from 11.
 The signing key is made on percolator by `prepare.sh`, the first time `compose.sh`
 starts meowGram: `/srv/data/meowgram/secrets/web-push-key.pem`, owner 10001, mode 440.
 It's never made again, because a new key means everyone turns notifications on
-again. It's in the backup with the other secrets. Once the image is 3.1:
+again. It's in the backup with the other secrets. The fleet pins 3.1.0 since
+2026-12-28. After the rollout:
 
 ```bash
 # .env.local: MEOWGRAM_WEB_PUSH_ENABLED=true
