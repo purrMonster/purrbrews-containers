@@ -17,7 +17,7 @@
 # the one before it.
 services:
   whisper:
-    image: rhasspy/wyoming-whisper:3.8.1@sha256:ba6fcb6056ebe237d15a325381763a80af2fc8fcedaa04f6a714a7375eb20d80
+    image: rhasspy/wyoming-whisper:3.13.0@sha256:7f7a34703ccf5ba6bb9343be6c9194caa9422ef2be0cdadb2ea577f092b3dfdd
     container_name: whisper
     restart: unless-stopped
     # The image adds --uri tcp://0.0.0.0:10300, --data-dir /data and
