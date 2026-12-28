@@ -1,2 +1,0 @@
-# <path under DATA_DIR> <uid>:<gid> [mode]. PUID:PGID is the ops user.
-actualbudget 0:0 750

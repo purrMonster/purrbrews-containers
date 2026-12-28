@@ -76,7 +76,7 @@ behind Authelia.
 ## Moving to this file
 
 [`config/config.yml.template`](config/config.yml.template) holds every public route
-in Git: every app except Authelia's admin-only hosts and LLDAP, n8n, ESPHome and
+in Git: every app except Authelia's admin-only hosts and LLDAP, ESPHome and
 Speedtest (the template says why). Those are reachable over Tailscale instead, like
 everything else. `tests/test_infrastructure.py` (`Tunnel`) fails if a route is added to Traefik
 and not decided on here, or if an admin host ever lands in it. sieve renders it with

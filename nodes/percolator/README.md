@@ -24,7 +24,6 @@ and shared household accounts. Radicale authenticates DAV directly against LLDAP
 | [Mealie](../../stacks/apps/mealie/) | `mealie.${DOMAIN}` | Recipes and meal plans |
 | [Vikunja](../../stacks/apps/vikunja/) | `vikunja.${DOMAIN}` | To-do lists |
 | [meowGram](../../stacks/apps/meowgram/) | `meow.${DOMAIN}` | The household chat (own repo; Authelia OIDC in the app) |
-| [Actual Budget](../../stacks/apps/actualbudget/) | `actualbudget.${DOMAIN}` | Budgeting |
 | [FreshRSS](../../stacks/apps/freshrss/) | `freshrss.${DOMAIN}` | News feeds |
 | [Homepage](../../stacks/apps/homepage/) | `homepage.${DOMAIN}` | Start page: a tile for every app |
 | [purrCafe](../../stacks/apps/purrcafe/) | `cafe.${DOMAIN}` | Household dashboard: home, budget, inbox, fleet; `/wall` for the kiosk |
@@ -49,7 +48,7 @@ flowchart LR
       T --> DAV["Radicale"]
       DAV -->|LDAP| L
       A --- R[("Redis")]
-      T --> Apps["Vaultwarden · Mealie · Vikunja · Actual<br/>FreshRSS · Homepage · purrCafe"]
+      T --> Apps["Vaultwarden · Mealie · Vikunja<br/>FreshRSS · Homepage · purrCafe"]
       Apps -->|"OIDC via authelia.DOMAIN<br/>(alias to Traefik)"| T
       Apps --- DB[("own Postgres / Valkey<br/>per app, private")]
     end
@@ -106,7 +105,7 @@ signal (in its README) before the next. "Container started" is not a success sig
 | 2b | `./compose.sh mail-relay up -d` (after the Purelymail app password: [its README](../../stacks/mail/mail-relay/README.md)) | `mail-relay` is `healthy`; `/srv/data/mail-relay/tls-public/ca.crt` exists |
 | 3 | `./compose.sh lldap up -d` then `../../stacks/identity/lldap/lldap-bootstrap.sh` in an interactive terminal | groups exist, `barista` created — **save the one-time password shown on the terminal** |
 | 4 | `./compose.sh authelia up -d` | log in at `https://authelia.${DOMAIN}` as `barista`; the Traefik dashboard opens; from sieve, `curl -s -o /dev/null -w '%{http_code}' http://192.168.1.11:9091/api/health` gives `200` |
-| 5+ | `./compose.sh <app> up -d` for radicale, vaultwarden, mealie, vikunja, meowgram, actualbudget, freshrss, homepage, purrcafe | the app's README checklist |
+| 5+ | `./compose.sh <app> up -d` for radicale, vaultwarden, mealie, vikunja, meowgram, freshrss, homepage, purrcafe | the app's README checklist |
 | last | `./compose.sh komodo-periphery up -d`, `./compose.sh scrutiny-collector up -d` | percolator shows up in Komodo and Scrutiny on cellar (copy `stacks/fleet-management/komodo-periphery/keys/core.pub` from cellar first) |
 
 Once everything has been up once, `./compose.sh --all up -d` brings the whole node up
@@ -179,7 +178,7 @@ Everything lives under `/srv/data/<app>/` on the NVMe:
 | `authelia/data` | 2FA enrolments, consent (SQLite) | **yes** |
 | `vaultwarden` | vaults (SQLite), attachments | **yes** |
 | `radicale/collections` | calendars, contacts and metadata | **yes** |
-| `mealie`, `vikunja`, `actualbudget`, `freshrss` | SQLite + files | **yes** |
+| `mealie`, `vikunja`, `freshrss` | SQLite + files | **yes** |
 | `meowgram/postgres`, `meowgram/secrets` | chat history, the push key | **yes** (database as a dump) |
 | `purrcafe` | encrypted mailboxes, budget cache, `home.json` | **yes**, with `purrcafe/secrets.env.local` (the key) |
 | `crowdsec`, `traefik/logs`, `*/valkey`, `authelia/redis` | caches, logs, queues | no |
@@ -200,7 +199,7 @@ Never copy a running Postgres data directory as a backup; dump it
 - **First-start-only values:** `LLDAP_LDAP_USER_PASS`,
   `PAPERLESS_ADMIN_PASSWORD` and the database passwords only apply when the data
   directory is empty. Changing them later means changing them inside the app too.
-- **Apps that read OIDC discovery at startup** (Actual Budget, Vikunja) restart or log
+- **Apps that read OIDC discovery at startup** (Vikunja) restarts or logs
   errors until Authelia answers with a valid certificate. They recover on their own
   once step 4 is done.
 - **Admin-only hosts must not be routed through the tunnel.** cloudflared on sieve

@@ -43,10 +43,6 @@
         href: https://vikunja.{{HOMEPAGE_VAR_DOMAIN}}
         icon: vikunja.svg
         description: To-do lists
-    - Actual Budget:
-        href: https://actualbudget.{{HOMEPAGE_VAR_DOMAIN}}
-        icon: actual-budget.svg
-        description: Budgeting
     - tabbyTally:
         href: https://tabbytally.{{HOMEPAGE_VAR_DOMAIN}}
         icon: mdi-cash-multiple

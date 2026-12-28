@@ -9,7 +9,7 @@
 # Which apps are here: every Traefik route in the repo except the hosts in
 # Authelia's admin-only list (percolator/authelia/config/configuration.yml.template,
 # &admin_hosts: traefik, traefik-sieve, pihole, pihole-mochapot, netalertx,
-# gatus, komodo, scrutiny, ollama), and LLDAP, n8n, ESPHome, Speedtest and Forgejo (the
+# gatus, komodo, scrutiny, ollama), and LLDAP, ESPHome, Speedtest and Forgejo (the
 # reasons are next to where they'd be). All of those stay LAN/tailnet-only;
 # every app, these included, is reachable over Tailscale (tailscale/README.md).
 #
@@ -54,9 +54,6 @@ ingress:
   - hostname: vikunja.${DOMAIN}
     service: https://${PERCOLATOR_LAN_IP}:443
     originRequest: {originServerName: vikunja.${DOMAIN}}
-  - hostname: actualbudget.${DOMAIN}
-    service: https://${PERCOLATOR_LAN_IP}:443
-    originRequest: {originServerName: actualbudget.${DOMAIN}}
   - hostname: meow.${DOMAIN}
     service: https://${PERCOLATOR_LAN_IP}:443
     originRequest: {originServerName: meow.${DOMAIN}}
@@ -104,8 +101,7 @@ ingress:
   - hostname: chat.${DOMAIN}
     service: https://${GRINDER_LAN_IP}:443
     originRequest: {originServerName: chat.${DOMAIN}}
-  # Tailnet only, by the owner's choice (2026-09-28): n8n (grinder) holds
-  # credentials for everything it automates, ESPHome (cellar) can reflash
+  # Tailnet only, by the owner's choice (2026-09-28): ESPHome (cellar) can reflash
   # devices in the house, and Speedtest (sieve) doesn't need the internet. Reach them over Tailscale.
   # The same for git (Forgejo, grinder): it holds the owner's private notes, and Git clients can't pass Authelia.
   # And for meowmery (grinder): its page shows those notes, and its API has no Authelia in front.

@@ -55,6 +55,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [x] First CI run on this layout: `tests` passed on PR #92's head c024bd3, including the root-only run (checked 2026-11-17 16:25 UTC)
 - [x] OpenCloud to 9.1.1, the production line (owner asked, 2026-11-17; notes read, `docs/image-updates-2026-11.md`)
 - [ ] n8n 3.x: only betas so far (2.48.4 is the newest stable); move once a stable 3.x is out, planned for early December. Check its SSRF list against tailnet addresses (`docs/image-updates-2026-11.md`)
+  2026-12-28: moot once n8n is retired (branch `claude/retire-n8n-actualbudget`); drop this line when that merges
 - [ ] OpenCloud 9.1: check the custom CSP lets Excalidraw, Apollon and previews load (phase 8, on grinder)
 
 **Phases 2 and 3: sieve, cellar** (phases renumbered 2026-11-22: backups are now 4, before percolator)
@@ -156,6 +157,31 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — n8n and Actual Budget retired from the fleet
+
+**What.** `stacks/automation/n8n` and `stacks/apps/actualbudget` are gone, with everything that pointed at them:
+grinder's and percolator's `APPS`, Actual's tunnel route in `config.yml.template`, Authelia's `actual-budget`
+OIDC client and its hash, both Gatus checks, the Homepage tile, purrCafe's Actual wiring (its three
+`CAFE_ACTUAL_*` prompts and the `ACTUAL_*` settings), `recovery/vault.tiers` and the recovery kit's two key
+rows, and the node, MAP and repo READMEs. Three tests changed with them: the DNS test no longer expects
+`n8n`, the bad-backup-line test uses Paperless's spec, and the glob-dump test writes Actual's old spec as a
+fixture (it's still the best example of a glob over live SQLite files). The OIDC count guard is 7, not 8.
+**Why.** Owner, 2026-12-27: n8n and Actual Budget are deprecated (tabbyTally supersedes Actual); 2026-12-28:
+retire both, they store no data. Supersedes Dependabot PRs #181 (n8n) and #212 (Actual).
+**Evidence.** The runbook's 2026-11-25 line says percolator's household apps, Actual among them, were brought
+up empty; nothing later records a budget, a Sync ID for purrCafe or an n8n workflow. purrCafe's own code
+(`server/config.mjs`) treats an unset `ACTUAL_SERVER_URL` as "Actual not configured" and shows tabbyTally's
+Money card in its place. Tests (as root, with restic and sqlite3): 158 passed, 42 skipped.
+**Not checked.** The nodes: that `/srv/data/actualbudget/user-files` is empty and n8n lists no workflows is
+the first step of the teardown (PR description), on the node. Left in place on purpose: `postgres-vector`
+(n8n was its only user) and the embedding worker (luwak uses it), whose comments still name n8n; and the
+FitTrackee GPX pipeline (`fittrackee` compose comment, `opencloud` README, the `pixiebob` bot), which
+assumed an n8n workflow. Each is a proposal for its own change.
+**How to undo.** Revert the merge commit, run the rollout, and put the data folders back from the copies the
+teardown makes (or from restic).
+**Where we stopped / next step.** Owner runs the teardown's checks and stops both apps **before** the rollout
+of this commit (the stack folders disappear with the pull), removes the actualbudget route and DNS record in
+the Cloudflare dashboard, then deletes the data in a later, separate step.
 ## 2026-12-28 — Backlog: where each November item stands (issue 208)
 
 **What.** Each open item that issue 208 lists got a dated line under it in the Backlog: fixed on `main` and
