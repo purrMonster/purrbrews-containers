@@ -2,7 +2,8 @@
 
 The Cloudflare Tunnel: an outbound connection from sieve to Cloudflare's edge. The
 house is behind CGNAT, so this is the only way in from the internet, and no port is
-opened on the router or on sieve. Image `cloudflare/cloudflared:2026.9.1`.
+opened on the router or on sieve. Image `cloudflare/cloudflared:2026.12.2`. The tunnel
+is called **purrNet** in the Cloudflare dashboard.
 
 ## Create the tunnel
 
@@ -10,7 +11,7 @@ The tunnel is **remotely managed**. Its routes live in the Cloudflare dashboard,
 sieve holds only a token.
 
 1. Cloudflare dashboard → **Zero Trust → Networks → Tunnels → Create a tunnel** →
-   *Cloudflared*, name it `sieve`.
+   *Cloudflared*, name it `purrNet`.
 2. On the install page, copy the token: the long string after `--token`. You don't
    need to install anything, since the container is the connector.
 3. On sieve, run `./setup-secrets.sh` and paste the token when asked. It's stored
@@ -20,15 +21,41 @@ sieve holds only a token.
 
 ## Public hostnames
 
-Add these under the tunnel's **Published application routes** (called *Public
+These live under the tunnel's **Published application routes** (called *Public
 Hostnames* in older dashboards). cloudflared resolves container names on
-`proxy`.
+`proxy`. Each hostname also needs a proxied DNS record (CNAME) pointing at this
+tunnel; the dashboard shows it as *Tunnel purrNet*.
 
-| Hostname | Service | Notes |
-|---|---|---|
-| `ntfy.${DOMAIN}` | `http://ntfy:8080` | Straight to the container, so it doesn't depend on Traefik |
+What the dashboard held on 2026-12-27 (read there that day; cafe, vikunja and
+chat got their missing DNS records then, and ntfy's record was moved from an old,
+deleted tunnel to purrNet):
 
-Apps on other nodes go to **that node's** Traefik:
+| Hostname | Service | Origin Server Name | Node |
+|---|---|---|---|
+| `ntfy.${DOMAIN}` | `http://ntfy:8080` | none (straight to the container, so it doesn't depend on Traefik) | sieve |
+| `authelia.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `authelia.${DOMAIN}` | percolator |
+| `homepage.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `homepage.${DOMAIN}` | percolator |
+| `cafe.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `cafe.${DOMAIN}` | percolator |
+| `radicale.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `radicale.${DOMAIN}` | percolator |
+| `vault.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `vault.${DOMAIN}` | percolator |
+| `mealie.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `mealie.${DOMAIN}` | percolator |
+| `vikunja.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `vikunja.${DOMAIN}` | percolator |
+| `actualbudget.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `actualbudget.${DOMAIN}` | percolator |
+| `meow.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `meow.${DOMAIN}` | percolator |
+| `freshrss.${DOMAIN}` | `https://${PERCOLATOR_LAN_IP}:443` | `freshrss.${DOMAIN}` | percolator |
+| `homeassistant.${DOMAIN}` | `https://${CELLAR_LAN_IP}:443` | `homeassistant.${DOMAIN}` | cellar |
+| `immich.${DOMAIN}` | `https://${GRINDER_LAN_IP}:443` | `immich.${DOMAIN}` | grinder |
+| `opencloud.${DOMAIN}` | `https://${GRINDER_LAN_IP}:443` | `opencloud.${DOMAIN}` | grinder |
+| `paperless.${DOMAIN}` | `https://${GRINDER_LAN_IP}:443` | `paperless.${DOMAIN}` | grinder |
+| `chat.${DOMAIN}` | `https://${GRINDER_LAN_IP}:443` | `chat.${DOMAIN}` | grinder |
+
+The `${…_LAN_IP}` names are the node addresses in `stacks/fleet.env`. The
+same routes are in [`config/config.yml.template`](config/config.yml.template), which
+also has four mochaPot apps (karakeep, fittrackee, traccar, music) that aren't live
+yet, since mochaPot isn't built. tabbytally, meowmery, git (Forgejo), n8n, ESPHome,
+Speedtest and the admin-only hosts stay off the tunnel (the template says why).
+
+To add one: apps on other nodes go to **that node's** Traefik:
 
 | Hostname | Service | Additional settings → TLS |
 |---|---|---|
@@ -39,8 +66,8 @@ Apps on other nodes go to **that node's** Traefik:
 - Set **Origin Server Name**. Otherwise cloudflared sends the IP as the SNI, Traefik
   presents its default self-signed certificate, and the route fails with a 502.
 
-These settings exist only in the Cloudflare dashboard. Record every route you add in
-this table, so a rebuilt tunnel can be recreated from it.
+These settings exist only in the Cloudflare dashboard. Record every route you add or
+remove in the table above, with the date, so a rebuilt tunnel can be recreated from it.
 
 **Never route** Pi-hole (8080) or NetAlertX (20211) straight to their ports, and don't
 publish sieve's admin UIs at all. They have no login of their own; on the LAN they are
@@ -49,7 +76,7 @@ behind Authelia.
 ## Moving to this file
 
 [`config/config.yml.template`](config/config.yml.template) holds every public route
-in Git: every app except Authelia's admin-only hosts and LLDAP, n8n, ESPHome and
+in Git: every app except Authelia's admin-only hosts and LLDAP, ESPHome and
 Speedtest (the template says why). Those are reachable over Tailscale instead, like
 everything else. `tests/test_infrastructure.py` (`Tunnel`) fails if a route is added to Traefik
 and not decided on here, or if an admin host ever lands in it. sieve renders it with
