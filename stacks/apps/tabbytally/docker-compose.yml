@@ -2,11 +2,11 @@
 # Source and docs: https://github.com/purrMonster/tabbyTally. Its own compose.yaml is for one computer; this is
 # the same six services with the fleet's folders, names and limits.
 #
-# LAN and tailnet only, by its own sign-in: it holds bank data, and Authelia has no two-factor yet.
-# No Authelia in front: luwak reads /api/briefing with a key of its own, which can't follow a login page.
+# LAN and tailnet only: it holds bank data, and its own password opens it without Authelia's second factor.
+# People can sign in with Authelia (OIDC). No Authelia in front: luwak reads /api/briefing with a key of its own, which can't follow a login page.
 #
 # keys and setup run once and stop. Passwords and keys are made on first start under keys/, one folder
-# per service, so only meowGram's bot login is in secrets.conf.
+# per service, so secrets.conf has only the sign-in with Authelia and meowGram's bot login.
 #
 # Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
 x-app: &app
@@ -124,6 +124,11 @@ services:
       # luwak asks for http://tabbytally:8790 over the proxy network. Any other name is refused.
       ALSO_CALLED: tabbytally
       BACKUPS_BY: the fleet's nightly backup
+      # Sign-in with Authelia, next to passwords (README, "Signing in"). The app doesn't start with an issuer and no
+      # secret, so both are empty until the secret has been carried over from percolator.
+      OIDC_ISSUER: ${TABBYTALLY_OIDC_CLIENT_SECRET:+https://authelia.${DOMAIN}}
+      OIDC_CLIENT_SECRET: ${TABBYTALLY_OIDC_CLIENT_SECRET:-}
+      OIDC_CLIENT_ID: tabbytally
       MEOWGRAM_URL: ${TABBYTALLY_MEOWGRAM_USER:+https://meow.${DOMAIN}}
     volumes:
       - ${DATA_DIR:?}/tabbytally/keys/web:/keys:ro

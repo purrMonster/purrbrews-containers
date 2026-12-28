@@ -16,7 +16,7 @@
 #   ./update-fleet.sh --prune-firewall       with --apply: also delete firewall rules no app asks for now
 #   ./update-fleet.sh --during-backups       with --apply, one-off: run inside 01:00-05:00 anyway; each node
 #                                            waits for a running nightly backup and pauses its timers
-# Values one node makes and another needs (Komodo's, Paperless's and Immich's sign-in secrets, the Gatus
+# Values one node makes and another needs (Komodo's, Paperless's, Immich's and tabbyTally's sign-in secrets, the Gatus
 # backup token, luwak's key) are carried across at the end of the run over SSH: never shown, logged or written to the Mac.
 #   ./update-fleet.sh --back --node grinder  that node's updated apps back on the commit before the update
 #
