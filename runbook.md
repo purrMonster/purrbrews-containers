@@ -160,7 +160,8 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 
 **What.** `journal/` is no longer left out of luwak's private half (`stacks/ai/luwak/config/sources.yaml`). Compose passes `LUWAK_WEB` and
 `LUWAK_WEB_DAILY`, which luwak 0.3.2 reads; 0.3.1 ignores them.
-**Why.** The owner asked luwak what they had accomplished and got nothing, then said to have it read all folders (2026-12-28).
+**Why.** The owner asked luwak what they had accomplished and got nothing, then said to have it read all folders and all notes
+(2026-12-28). From 0.3.2 the Venice half also reads notes marked `private: true`; that is in luwak, not here.
 **Evidence.** `python -m pytest tests`. luwak's side is luwak PR 14.
 **Not checked.** grinder.
 **How to undo.** Put `"journal/*"` back in `exclude`; luwak forgets the folder at the next read.

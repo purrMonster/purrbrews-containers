@@ -11,5 +11,6 @@ sources:
 
   # The owner's notes, from Forgejo on this node, with a token that can only read. Not touched, and nothing of it kept,
   # while the Venice settings are blank. from-repo/ repeats the public repos. Every other
-  # folder is read, journal/ included (owner, 2026-12-28). Notes marked `private: true` or `local_only: true` are never read.
+  # folder is read, journal/ included (owner, 2026-12-28). Notes marked `local_only: true` are never
+  # read; from luwak 0.3.2 the ones marked `private: true` are, by the Venice half only (owner, 2026-12-28).
   - {name: vault, tier: private, url: "http://forgejo:3000/roastmaster/vault.git", token_env: VAULT_TOKEN, exclude: ["from-repo/*", "*/from-repo/*"]}
