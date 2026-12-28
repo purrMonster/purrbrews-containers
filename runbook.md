@@ -166,6 +166,25 @@ Tokens already issued keep the lifespan they were issued with.
 closed for a day (issue 203's done check).
 — Claude
 
+## 2026-12-28 — Immich 3.4.1 → 4.0.1 checked against upstream's v4 notes (PR 180)
+
+**What.** PR 180 (server and ML to v4.0.1, new `/cache` mount and `immich/cache` data dir) brought up to
+today's `main` with a merge, and checked against [upstream's v4 migration notes](https://immich.app/blog/v4-migration)
+and the 4.0.1 release notes. No compose change was needed beyond the PR's: Postgres stays on
+`14-vectorchord0.4.3` (4.x needs VectorChord 0.4+; Postgres 18/19 optional until Immich 5), no env or OIDC
+changes apply here, Valkey is untouched. `docs/image-upgrades.md` now has the checks and the written way back;
+the README's image and data rows were stale (Valkey 9.1.2, no cache dir) and are fixed.
+**Why.** Requirements list #3, first app change after the First Crack freeze (owner, 2026-12-28).
+**Evidence.** Both v4.0.1 digests match GHCR's manifests (read 2026-12-28); v4.0.2 and v4.1.0 don't exist yet.
+Fleet tests (as root, so more skips): 155 passed, 45 skipped.
+**Not checked.** Nothing ran on a node or on a real Immich. That the household's phone apps are v3 or newer
+(owner). Immich's own security headers (helmet, on by default in 4.0) behind grinder's Traefik.
+**How to undo.** `docs/image-upgrades.md`, Immich 3 → 4: `--back` for the files, then restore the copy
+`update-node.sh` kept, since 3.4.1 can't read the migrated database.
+**Where we stopped / next step.** Owner merges PR 180, runs `--only immich,immich-ml` from the Mac, then the
+checks in `docs/image-upgrades.md`.
+— Claude
+
 ## 2026-12-28 — luwak's ntfy login made on sieve and carried to grinder
 
 **What.** ntfy on sieve now makes luwak's account itself (`ntfy/secrets.conf`: a password nobody types, its
