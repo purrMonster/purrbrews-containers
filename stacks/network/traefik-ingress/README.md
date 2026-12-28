@@ -5,7 +5,7 @@ publishes ports.
 
 | | |
 |---|---|
-| Image | `traefik:v3.7.13` |
+| Image | `traefik:v3.8.3` |
 | URL | `https://traefik.${DOMAIN}` — dashboard, `purrbrews_admins` only (Authelia) |
 | Ports | 80 → redirect, 443 |
 | Data | `/srv/data/traefik/{letsencrypt,logs,plugins-local}` |

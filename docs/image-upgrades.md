@@ -177,7 +177,7 @@ from 0.14 on; it converts simple ones and names any it can't.
     (`sudo cat /root/purrbrews-update/<time>/immich/immich.pgdump | docker exec -i immich-postgres pg_restore -U immich -d immich`),
     then `./compose.sh immich up -d` and `./compose.sh immich-ml up -d`, which
     start 3.4.1 again.
-- Traefik 3.7.14 has security changes:
-  [its migration notes](https://doc.traefik.io/traefik/v3.7/migrate/v3/#v3714).
+- Traefik 3.7 → 3.8: [its migration notes](https://doc.traefik.io/traefik/v3.8/migrate/v3/).
+  On percolator every route passes the CrowdSec plugin, so check one app right after.
 - After any change to sieve (Pi-hole, Unbound, Gatus, ntfy, cloudflared): check
   resolution, DHCP, and both alert paths.

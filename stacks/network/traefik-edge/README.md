@@ -1,7 +1,7 @@
 # Traefik
 
 sieve's own reverse proxy. It gives sieve's web UIs real HTTPS certificates and puts
-them behind single sign-on. Image `traefik:v3.7.13`.
+them behind single sign-on. Image `traefik:v3.8.3`.
 
 Every node runs its own Traefik for its own apps. A broken proxy, a bad route or a
 dead node then takes down only that node's pages, never the whole fleet's.
