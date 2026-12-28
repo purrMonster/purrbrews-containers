@@ -354,6 +354,43 @@ identity_providers:
         userinfo_signed_response_alg: 'none'
         token_endpoint_auth_method: 'client_secret_basic'
 
+      - client_id: 'tabbytally'
+        client_name: 'tabbyTally'
+        # On grinder: both halves in authelia/secrets.conf, the plaintext
+        # carried to grinder by scripts/update-fleet.sh, like Paperless's.
+        client_secret: '${TABBYTALLY_OIDC_CLIENT_SECRET_HASH}'
+        public: false
+        authorization_policy: 'household'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://tabbytally.${DOMAIN}/api/oidc/callback'
+        scopes: ['openid', 'profile']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        access_token_signed_response_alg: 'none'
+        userinfo_signed_response_alg: 'none'
+        token_endpoint_auth_method: 'client_secret_basic'
+
+      - client_id: 'forgejo'
+        client_name: 'Forgejo'
+        # On grinder: both halves in authelia/secrets.conf, the plaintext carried
+        # to grinder by scripts/update-fleet.sh. People only: Git, Obsidian,
+        # luwak and meowmery use tokens made in Forgejo and never come here.
+        client_secret: '${FORGEJO_OIDC_CLIENT_SECRET_HASH}'
+        public: false
+        authorization_policy: 'household'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://git.${DOMAIN}/user/oauth2/Authelia/callback'
+        scopes: ['openid', 'profile', 'email']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        access_token_signed_response_alg: 'none'
+        userinfo_signed_response_alg: 'none'
+        token_endpoint_auth_method: 'client_secret_basic'
+
       - client_id: 'mealie'
         client_name: 'Mealie'
         client_secret: '${MEALIE_OIDC_CLIENT_SECRET_HASH}'

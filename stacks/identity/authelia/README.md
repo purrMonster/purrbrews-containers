@@ -125,6 +125,8 @@ sudo docker exec authelia authelia storage user webauthn delete <login> --all --
 | `opencloud-android` | OpenCloud Android | grinder | `none` (public) | S256 | no secret |
 | `immich` | Immich | grinder | `client_secret_basic` | yes | here, carried to grinder; pasted into Immich's admin settings |
 | `paperless` | Paperless-ngx | grinder | `client_secret_basic` | yes | here, carried to grinder |
+| `tabbytally` | tabbyTally | grinder | `client_secret_basic` | yes | here, carried to grinder |
+| `forgejo` | Forgejo | grinder | `client_secret_basic` | yes | here, carried to grinder; its `sign-in.sh` puts it in Forgejo's database |
 | `mealie` | Mealie | percolator | `client_secret_basic` | yes | the app |
 | `openwebui` | Open WebUI | grinder | `none` (public) | S256 | no secret |
 | `vikunja` | Vikunja | percolator | `client_secret_basic` | no (unsupported) | the app |

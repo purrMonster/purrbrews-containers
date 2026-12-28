@@ -7,7 +7,7 @@
 # Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
 #
 # Two halves. Public repos are answered by Claude. The owner's vault is answered by a Venice private
-# model, never by Claude, and that half is off while LUWAK_VENICE_KEY or LUWAK_VENICE_MODEL is blank.
+# model, never by Claude, and that half is off while LUWAK_VENICE_KEY is blank (before luwak 0.3.2, LUWAK_VENICE_MODEL too).
 # They stay blank until chat.${DOMAIN} asks for a second factor (owner; ./README.md).
 #
 # Ways in: Open WebUI over the proxy network, with LUWAK_API_KEY and who is asking in
@@ -60,6 +60,9 @@ services:
       LUWAK_VENICE_KEY: ${LUWAK_VENICE_KEY:-}
       LUWAK_VENICE_MODEL: ${LUWAK_VENICE_MODEL:-}
       LUWAK_VENICE_DAILY: ${LUWAK_VENICE_DAILY:-100}
+      # From luwak 0.3.2. The web, for private answers only: auto (when a question needs it), ask (when told to) or off.
+      LUWAK_WEB: ${LUWAK_WEB:-auto}
+      LUWAK_WEB_DAILY: ${LUWAK_WEB_DAILY:-50}
       VAULT_TOKEN: ${LUWAK_VAULT_TOKEN:-}
     volumes:
       - ${DATA_DIR:?}/luwak:/data

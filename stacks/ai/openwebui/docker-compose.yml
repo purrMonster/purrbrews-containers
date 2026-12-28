@@ -44,6 +44,10 @@ services:
       OAUTH_ROLES_CLAIM: groups
       OAUTH_ALLOWED_ROLES: ${LLDAP_HOUSEHOLD_GROUP}
       OAUTH_ADMIN_ROLES: ${LLDAP_ADMIN_GROUP}
+      # An admin here can read and export everyone's chats unless both are off. They hide the chats;
+      # whoever can read this node's disk, or add code as an admin, can still get at them.
+      ENABLE_ADMIN_CHAT_ACCESS: "false"
+      ENABLE_ADMIN_EXPORT: "false"
       TZ: ${TZ}
     volumes:
       - ${DATA_DIR:?}/openwebui:/app/backend/data
