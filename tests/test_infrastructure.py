@@ -933,13 +933,35 @@ class Secrets(unittest.TestCase):
     def test_sieve_ntfy_lists_and_mirror(self):
         root, directory = self.generate('sieve')
         ntfy = (app('ntfy', root) / 'secrets.env.local').read_text()
-        self.assertRegex(ntfy, r"(?m)^NTFY_AUTH_USERS='barista:\$2a\$10\$a{53}:admin,gatus:\$2a\$10\$a{53}:user'$")
+        self.assertRegex(ntfy, r"(?m)^NTFY_AUTH_USERS='barista:\$2a\$10\$a{53}:admin,gatus:\$2a\$10\$a{53}:user"
+                               r",luwak:\$2a\$10\$a{53}:user'$")
         token = re.search(r'^GATUS_NTFY_TOKEN=(tk_[0-9a-f]{29})$', ntfy, re.M).group(1)
-        self.assertIn(f'NTFY_AUTH_TOKENS=gatus:{token}:gatus', ntfy)
+        luwak = re.search(r'^LUWAK_NTFY_TOKEN=(tk_[0-9a-f]{29})$', ntfy, re.M).group(1)
+        self.assertNotEqual(token, luwak)
+        self.assertIn(f'NTFY_AUTH_TOKENS=gatus:{token}:gatus,luwak:{luwak}:luwak', ntfy)
+        self.assertIn('NTFY_AUTH_ACCESS=gatus:purrbrews-alerts:wo,luwak:luwak-briefing:wo', ntfy)
         gatus = (app('gatus', root) / 'secrets.env.local').read_text()
         self.assertIn(f'GATUS_NTFY_TOKEN={token}', gatus)
         self.assertRegex(gatus, r'(?m)^NTFY_CRITICAL_TOPIC=purrbrews-[0-9a-f]{24}$')
         self.assertIn('PERIPHERY_ONBOARDING_KEY=\n', (app('komodo-periphery', root) / 'secrets.env.local').read_text())
+
+    def test_luwak_added_by_hand_in_ntfy_extra_is_not_declared_twice(self):
+        # The old instructions had luwak typed into NTFY_EXTRA_*; ntfy refuses a user declared twice.
+        root, directory = self.generate('sieve')
+        file = app('ntfy', root) / 'secrets.env.local'
+        text = file.read_text()
+        text = re.sub(r'(?m)^NTFY_EXTRA_USERS=.*$', "NTFY_EXTRA_USERS='luwak:$2a$10$bbb:user'", text)
+        text = re.sub(r'(?m)^NTFY_EXTRA_TOKENS=.*$', "NTFY_EXTRA_TOKENS=luwak:tk_byhand:luwak", text)
+        file.write_text(text)
+        self.assertIn('failed=0', self.rerun(root, directory))
+        env = self.env(file)
+        self.assertEqual(env['NTFY_AUTH_USERS'].count('luwak:'), 1)
+        self.assertEqual(env['NTFY_AUTH_TOKENS'].count('luwak:'), 1)
+        self.assertNotIn('luwak:', env['NTFY_AUTH_ACCESS'])   # its access line was left to the hand-made entry
+
+    def test_grinder_luwak_waits_for_its_ntfy_token_from_sieve(self):
+        root, directory = self.generate('grinder')
+        self.assertIn('LUWAK_NTFY_TOKEN=\n', (app('luwak', root) / 'secrets.env.local').read_text())
 
     def test_the_hub_makes_the_backup_password_and_the_others_are_asked_for_it(self):
         # restic's secrets.hook picks the spec from node.conf's BACKUP_HUB.

@@ -144,6 +144,30 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — luwak's ntfy login made on sieve and carried to grinder
+
+**What.** ntfy on sieve now makes luwak's account itself (`ntfy/secrets.conf`: a password nobody types, its
+bcrypt hash and a `tk_` token), and `secrets.hook` declares it next to Gatus: user `luwak`, write-only on
+`luwak-briefing`, by token. Grinder's luwak takes the token with `from sieve ntfy LUWAK_NTFY_TOKEN`, so
+`scripts/update-fleet.sh` carries it at the end of the run and restarts luwak. If someone already typed luwak into
+the `NTFY_EXTRA_*` lines (luwak's `docs/INTEGRATIONS.md` said to), the built-in one is left out so ntfy doesn't get it twice.
+**Why.** The 08:00 briefing on the phone was waiting on an ntfy login made by hand on sieve and pasted on grinder
+(owner asked 2026-12-28 to get it done; his rule is no pasting secrets between nodes).
+**Existing installs.** The first run with `--only ntfy,luwak` makes the three values on sieve and recreates ntfy
+with the new lists; grinder's answered-blank `LUWAK_NTFY_TOKEN` differs from sieve's, so it's carried and luwak
+restarted. Nothing to type. The Vikunja token is still made by hand in Vikunja (UI only) and entered once on grinder.
+**Evidence.** Fleet tests as a normal user: 192 passed, 8 skipped. `shellcheck --severity=warning` clean on the hook.
+The changed ntfy test fails on `main` (no luwak in the lists).
+**Not checked.** Nothing ran on a node. The real ntfy image's hashing, that ntfy 2.39 takes the three-user lists,
+and the carry over SSH are covered by tests with stand-ins only. Done on the node when luwak's token publishes to
+`luwak-briefing`, gets 403 on `purrbrews-alerts` and can't read `luwak-briefing`.
+**How to undo.** Revert the commit and run `--only ntfy,luwak` again: ntfy drops the luwak account on its next
+start (declarative), and luwak keeps a token that no longer works, so the push just fails quietly.
+**Where we stopped / next step.** Owner reviews and merges, runs the update from the Mac, then the test publish
+from grinder. luwak's own `docs/INTEGRATIONS.md` section 3 still describes the hand-made way; it needs a line
+pointing here (luwak repo, separate change).
+— Claude
+
 ## 2026-12-27 — verify-fleet: no more false failures for pinned images and harmless commits
 
 **What.** `scripts/verify-node.sh` compares a running container with a pin that has a digest by content: the

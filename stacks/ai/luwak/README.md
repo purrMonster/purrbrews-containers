@@ -29,7 +29,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
    |---|---|
    | `LUWAK_HASS_TOKEN` | a non-admin Home Assistant user made for luwak (section 1) |
    | `LUWAK_VIKUNJA_TOKEN` | a Vikunja token that can only read tasks (section 2) |
-   | `LUWAK_NTFY_TOKEN` | luwak's write-only ntfy user (section 3) |
+   | `LUWAK_NTFY_TOKEN` | not asked: made on sieve with luwak's ntfy account and carried here by `scripts/update-fleet.sh` |
    | `LUWAK_TALLY_KEY` | tabbyTally's `people.sh briefing-key`, once tabbyTally runs here (section 9) |
    | `LUWAK_MAIL_*` | your IMAP server, user name, an app password, and the senders that matter (section 10) |
 
