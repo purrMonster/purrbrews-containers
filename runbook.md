@@ -156,6 +156,20 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — meowGram: Web Push settings ready for 3.1, off until then
+
+**What:** meowGram's stack gets the three Web Push settings (`WEB_PUSH_ENABLED`, `WEB_PUSH_KEY_FILE`, `WEB_PUSH_SUBJECT`) and a `prepare.sh` that makes the signing key on percolator the first time `compose.sh` starts the app (`/srv/data/meowgram/secrets/web-push-key.pem`, P-256, owner 10001, mode 440, in the backup). New `.env.local` switch `MEOWGRAM_WEB_PUSH_ENABLED`, default `false`. The README's "3.1" section has the steps.
+
+**Why:** meowGram PR 77 (3.1, not tagged yet) adds Web Push for the web app and the iPhone Home Screen app. The owner's rule: secrets are made on the node by script, never pasted. The subject is `https://meow.${DOMAIN}`, so no e-mail address goes in this public repo.
+
+**Evidence:** `python3 -m pytest tests`: 157 passed, 45 skipped (as root). The new test runs `prepare.sh` against a scratch data directory: refused without the secrets directory, then a valid prime256v1 key with the right owner, group and mode, nothing of it printed, and the same key after a second run. meowGram's side: PR 77's checks green, its 2.0.0 return drill passes from schema 11.
+
+**Undo:** revert this PR. A key already made stays in `secrets/` and does nothing; delete it only if Web Push is dropped for good (everyone would turn notifications on again).
+
+**Not checked:** a real run on percolator; a push on a real iPhone (meowGram issue 75's done check).
+
+**Where we stopped / next step:** merge meowGram PR 77, tag 3.1.0, then the image bump PR (Dependabot or by hand, with digests). After that rollout, set `MEOWGRAM_WEB_PUSH_ENABLED=true` and `./compose.sh meowgram up -d --wait`.
+
 ## 2026-12-28 — meowGram stays signed in: its own Authelia token lifespan (issue 203)
 
 **What.** Authelia's OIDC config gets one custom lifespan, `meowgram`: 1 h access token, 1 year refresh token.
