@@ -10,7 +10,7 @@
 #
 # Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
 x-app: &app
-  image: ghcr.io/purrmonster/tabbytally:0.6.0@sha256:1991137220b88d96ff6fb1d3c7f46e4a68a07e8d00d237f738c4f18b3732f08d
+  image: ghcr.io/purrmonster/tabbytally:0.6.1@sha256:5af95ad90a817d8a7215b03d7a051bfb7f0b378b0c307bc0e3bd3383c58e222f
 x-hardened: &hardened
   <<: *app
   restart: unless-stopped
