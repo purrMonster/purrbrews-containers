@@ -1,3 +1,6 @@
+# render-mode: 0644
+# Readable by all on the node: the image runs as a non-root user (uid 65532 in v1.115.1), and nothing
+# secret is in here (the API key comes from the environment).
 # Rendered by the node's ./render-configs.sh into config/config.yaml (gitignored).
 #
 # Two model names, both on the same endpoint and key. "default" is for every app:
@@ -25,6 +28,12 @@ model_list:
       model: "openai/google-gemma-4-31b-it:include_venice_system_prompt=false&disable_thinking=true"
       api_base: ${LLM_UPSTREAM_API_BASE}
       api_key: os.environ/LLM_UPSTREAM_API_KEY
+
+general_settings:
+  # LiteLLM no longer starts without a master key unless told to. Without one is
+  # how it runs here, on purpose: docker-compose.yml says who can reach it, and
+  # a key would clash with the Basic login Authelia reads on llm.${DOMAIN}.
+  dangerously_permit_weak_or_unset_master_key: true
 
 litellm_settings:
   # Apps written against a local model send options a cloud provider may not

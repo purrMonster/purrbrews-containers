@@ -28,3 +28,10 @@ http:
           - Remote-Groups
           - Remote-Name
           - Remote-Email
+    # Every route on this Traefik, via the websecure entry point
+    # (traefik.yml). Kept the same as traefik-ingress's on percolator.
+    security-headers:
+      headers:
+        stsSeconds: 31536000
+        contentTypeNosniff: true
+        referrerPolicy: "strict-origin-when-cross-origin"

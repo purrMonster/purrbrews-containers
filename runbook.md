@@ -71,7 +71,7 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [x] cellar: `sudo` said "unable to resolve host cellar": 127.0.1.1 still named the install-time `debian`. Fixed by hand; the payload now rewrites that line (commit, 2026-11-23)
 - [x] cellar: Komodo up (Core v2.3.4, admin `barista` created, serving on 9120; 20:39 IST); Scrutiny watching both disks (`DISK_DEVICE=/dev/nvme0`, `DISK_DEVICE_2=/dev/sda`; owner, 20:46 IST); Traefik up, no errors in its log, `acme.json` written (28 KB; 20:50 IST)
 - [x] sieve's agents registered with cellar: `komodo-periphery` (with cellar's `core.pub`) connected in Komodo; `scrutiny-collector` showing sieve's SSD after a run by hand (owner, 2026-11-23 21:00 IST). Phase 3 done
-- [ ] sieve: `sudo ./firewall.sh` again for the voice rules from cellar (`192.168.1.12`), then delete the three from `192.168.1.13` (`sudo ufw status numbered`, `sudo ufw delete <n>`): Home Assistant moved (2026-11-22 entry)
+- [ ] sieve: `sudo ./firewall.sh` again for the voice rules from cellar (`192.168.1.12`), then delete the three from `192.168.1.13` (`sudo ufw status numbered`, `sudo ufw delete <n>`): Home Assistant moved (2026-11-22 entry). Still there on 2026-12-27 (whisper, piper, voice satellite, mDNS; owner's verify run). `--prune-firewall` kept them because it matched by label only, and the label didn't change with the source; since PR "update: prune rules whose source moved" (2026-12-27, Claude; tests only, not run on sieve) `update-fleet.sh --apply --prune-firewall` lists and removes them
 
 **Phase 4: backups**
 
@@ -143,6 +143,119 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] Two-factor in Authelia once every account has enrolled
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
+
+## 2026-12-28 — luwak's ntfy login made on sieve and carried to grinder
+
+**What.** ntfy on sieve now makes luwak's account itself (`ntfy/secrets.conf`: a password nobody types, its
+bcrypt hash and a `tk_` token), and `secrets.hook` declares it next to Gatus: user `luwak`, write-only on
+`luwak-briefing`, by token. Grinder's luwak takes the token with `from sieve ntfy LUWAK_NTFY_TOKEN`, so
+`scripts/update-fleet.sh` carries it at the end of the run and restarts luwak. If someone already typed luwak into
+the `NTFY_EXTRA_*` lines (luwak's `docs/INTEGRATIONS.md` said to), the built-in one is left out so ntfy doesn't get it twice.
+**Why.** The 08:00 briefing on the phone was waiting on an ntfy login made by hand on sieve and pasted on grinder
+(owner asked 2026-12-28 to get it done; his rule is no pasting secrets between nodes).
+**Existing installs.** The first run with `--only ntfy,luwak` makes the three values on sieve and recreates ntfy
+with the new lists; grinder's answered-blank `LUWAK_NTFY_TOKEN` differs from sieve's, so it's carried and luwak
+restarted. Nothing to type. The Vikunja token is still made by hand in Vikunja (UI only) and entered once on grinder.
+**Evidence.** Fleet tests as a normal user: 192 passed, 8 skipped. `shellcheck --severity=warning` clean on the hook.
+The changed ntfy test fails on `main` (no luwak in the lists).
+**Not checked.** Nothing ran on a node. The real ntfy image's hashing, that ntfy 2.39 takes the three-user lists,
+and the carry over SSH are covered by tests with stand-ins only. Done on the node when luwak's token publishes to
+`luwak-briefing`, gets 403 on `purrbrews-alerts` and can't read `luwak-briefing`.
+**How to undo.** Revert the commit and run `--only ntfy,luwak` again: ntfy drops the luwak account on its next
+start (declarative), and luwak keeps a token that no longer works, so the push just fails quietly.
+**Where we stopped / next step.** Owner reviews and merges, runs the update from the Mac, then the test publish
+from grinder. luwak's own `docs/INTEGRATIONS.md` section 3 still describes the hand-made way; it needs a line
+pointing here (luwak repo, separate change).
+— Claude
+
+## 2026-12-27 — verify-fleet: no more false failures for pinned images and harmless commits
+
+**What.** `scripts/verify-node.sh` compares a running container with a pin that has a digest by content: the
+container's image ID against the pin's, then the digests the image was pulled as. It fails only when the image
+really differs, and then shows both digests (12 characters). A node on another commit than the target no longer
+judges itself; it reports its commit and `scripts/verify-fleet.sh` decides on the Mac, which has both commits:
+PASS when the newer commits only touch Markdown, `docs/`, `tests/`, `.github/` or the verify scripts; FAIL when
+they touch `stacks/`, the node's own `nodes/<node>/` or `scripts/update-node.sh`; WARN for anything else.
+The old-firewall-rules check is judged at the node's own commit when it hasn't fetched the target, and says so.
+**Why.** The owner's first real run (2026-12-27 12:23 IST, against d3a6d25) had 50 failures, all false: every
+app read "runs repo:tag but git pins repo:tag@sha256:…" because `docker ps` names an image by its tag even when
+the container was made from the digest; every node was on e152941, which differs from d3a6d25 only by PR 195
+(`scripts/verify-fleet.sh`). The nodes hadn't fetched d3a6d25, so the old-rules check never ran either (no
+"old rules" line in that log).
+**Evidence.** New tests in `tests/test_verify.py` (pinned digest shown as a tag passes; another image under
+the same tag fails with both digests; harmless, node-used and other commits; an unknown or diverged commit
+fails; old rules judged at the node's own commit). They fail on `main`. `bash -n` and shellcheck on both
+scripts; the fleet suite passes.
+**Not checked.** A real node: the next run on the Mac is the check.
+**How to undo.** Revert the commit; both scripts are read-only and run from the Mac's checkout.
+**Found, not changed here.** sieve's voice rules from 192.168.1.13 are leftovers from before Home Assistant
+moved to cellar (2026-11-22; Backlog: "delete the three from 192.168.1.13"). `--prune-firewall` keeps them
+because it matches rules by label, and the label didn't change when the source did. Separate PR.
+**Where we stopped / next step.** Owner reviews and merges, pulls on the Mac, runs `bash scripts/verify-fleet.sh`.
+## 2026-12-27 — Paperless and Immich: their OIDC secret made next to Authelia's hash, carried to grinder
+
+**What.** Paperless's and Immich's OIDC client secrets are now made on percolator in
+`authelia/secrets.conf`, next to their hashes, and grinder takes them with
+`from percolator authelia <KEY>`, carried by `scripts/update-fleet.sh` like Komodo's. `_lib/secrets.sh`
+now remakes a hash whenever the value it hashes was made or changed in the same setup run. A test refuses
+`hash ... <app>:<KEY>` for an app that doesn't run on the hashing app's node.
+**Why.** Paperless's Authelia login ended at the callback with "An error occurred while attempting to login
+via your social network account" (owner, 2026-12-27). `hash pbkdf2 paperless:PAPERLESS_OIDC_CLIENT_SECRET`
+made setup on percolator run Paperless's `secrets.conf` there, so percolator hashed a random value of its own
+while grinder made a different one. Immich had the same shape. The apps on percolator (Mealie, Vikunja, Actual
+Budget, FreshRSS) and Komodo were right.
+**Existing installs, no copying.** On the first update, percolator's setup makes the two new plaintexts in
+authelia's file; their hashes already exist, but the value is new in that run, so they're remade, and Authelia is
+recreated (its `secrets.conf` changed). At the end of the run, update-fleet.sh carries both values to grinder
+(they differ from grinder's old ones) and restarts Paperless and Immich. If the hash can't be made (Docker down),
+it becomes `REPLACE_ME`, the renderer keeps Authelia's current config, and the next run makes it.
+**OIDC clients** (the table in `stacks/identity/authelia/README.md` has them all): Mealie, Vikunja, Actual
+Budget, FreshRSS (percolator, app's own value): fine. Komodo (cellar, carried): fine. Home Assistant (cellar):
+both halves on percolator, the plaintext copied by hand into its `secrets.yaml`: consistent. Paperless, Immich
+(grinder): fixed here. OpenCloud's four, Open WebUI, meowGram: public clients, no secret.
+**By hand, once.** Immich keeps the secret in *Administration → Settings → Authentication Settings → OAuth*, not
+its environment: after the carry, paste grinder's new `IMMICH_OIDC_CLIENT_SECRET` there (README, "First run").
+**Evidence.** Fleet tests as a normal user: 180 passed, 8 skipped (root-only); as root: 146 passed, 42 skipped.
+`shellcheck --severity=warning` clean. The new tests (a fake `docker` whose digest names the value it hashed)
+fail on `main`: every OIDC hash on percolator is of the value its app gets, a stale hash from before is remade
+once and nothing else changes, a hash that can't be made is left for the next run.
+**Not checked.** Nothing ran on a node. The real Authelia image's hash, the carry over SSH and Paperless's
+restart are covered by tests with stand-ins only.
+**How to undo.** Revert the commit. Grinder keeps the carried values (`secrets.env.local.before-relay` holds the
+old ones); percolator's authelia file keeps the new plaintexts, unused. Both logins stay broken as before.
+**Leftovers (owner's call).** percolator has `stacks/apps/paperless/secrets.env.local` and
+`stacks/apps/immich/secrets.env.local` from the old pattern. Nothing reads them now; they can be deleted.
+**Where we stopped / next step.** Owner reviews and merges, then `./update-fleet.sh` (dry run), `--apply`, and
+the Immich paste. Until then, Paperless's break-glass `admin` login works.
+— Claude
+
+## 2026-12-26 — Bots: one group per job, denied everywhere else
+
+**What.** Authelia's template now lets each bot group open its one host and then denies every bot group
+(`service_accounts`, `opencloud_bot_accounts`, `llm_api_group`, `perch_api_group`, the wall group) on every
+other host and in every OIDC policy, above every human rule. OpenCloud gives `opencloud_bot_accounts` its user
+role, so pixiebob no longer needs household. LLDAP's README lists every bot, its groups and what it can reach.
+**Why.** The owner's user check (2026-12-26) found `luwak`, `abyssinian` and `scottishfold` in
+`purrbrews_household`, so each password opened every household app, Vaultwarden included. The owner asked for a
+bot group per job with everything else blocked.
+**Evidence.** Authelia 4.39.28's `validate-config` accepts the rendered template with the same four warnings as
+`main`. Both templates ran side by side with a file backend and made-up users, through `forward-auth-basic`:
+people and correctly grouped bots got the same answers on both; a bot also in household got every household host
+on `main` and none on this branch; an LLM account also in household got only `llm.` here. Fleet tests:
+122 passed, 13 skipped; the new bot test fails on `main`.
+**Not checked.** OIDC sign-ins as a bot (covered by the config test only), the real LLDAP and nodes.
+**Rollout (owner, LLDAP UI first, then percolator and grinder).**
+1. LLDAP: create any missing groups (`llm_api_group`, `perch_api_group`, `opencloud_bot_accounts`, the wall
+   group); `service_accounts` and `lldap_strict_readonly` exist. Remove `luwak`, `abyssinian` and `scottishfold`
+   from `purrbrews_household`; add `scottishfold` to `lldap_strict_readonly`; keep all three in `service_accounts`.
+2. percolator: `git checkout <reviewed commit> && ./render-configs.sh && ./compose.sh authelia up -d --force-recreate`.
+3. grinder: `./render-configs.sh && ./compose.sh opencloud up -d --force-recreate`.
+4. Check: Radicale accepts a household login; the user check script shows no bot in a human group; people sign in as before.
+**How to undo.** Revert, render and recreate Authelia (and OpenCloud). Group changes in LLDAP are kept either way.
+Names for bots not made yet (owner asked Claude to pick, 2026-12-26): `manx` (purrCafe's fleet panel), `ragdoll`
+(the wall screen), `siamese` (pourOver's model account), `korat` (Authelia's directory login, its own PR).
+**Where we stopped / next step.** Owner reviews and merges; then the rollout above. `abyssinian`'s job is to confirm.
+— Claude
 
 ## 2026-12-26 — Vaultwarden off Authelia: its own login, and no more logouts
 

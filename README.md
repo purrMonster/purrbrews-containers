@@ -8,14 +8,13 @@ ones that run at home. This repository holds the Docker Compose stacks, the
 scripts that run them the same way on every machine, and the record of why
 things are the way they are.
 
-> **Being rebuilt (November 2026).** The fleet moved house, lost its GPU
-> workstation, and is being brought back up on a new network with the repo
-> reorganised by stack instead of by node. The code here passes its offline
-> tests but has not run on a machine since the move.
-> [`docs/migration-plan.md`](docs/migration-plan.md) is the order of work;
-> [`runbook.md`](runbook.md) has the decisions and what is still open. The
-> fleet as it was is under [`deprecated/`](deprecated/ABOUT.md) and at tag
-> `freeze-2026-10`.
+> **Rebuilt (December 2026).** The fleet moved house in November and lost its
+> GPU workstation, so it came back up on a new network with the repo
+> reorganised by stack instead of by node. Since 27 December four nodes (sieve,
+> percolator, cellar and grinder) run from this repo; mochaPot is still to be
+> installed. The repo takes fixes only while that settles, and
+> [`runbook.md`](runbook.md) lists what is still open. The fleet as it was is
+> under [`deprecated/`](deprecated/ABOUT.md) and at tag `freeze-2026-10`.
 
 ## How it fits together
 
@@ -109,3 +108,9 @@ changed, pushed or touched on a node without asking.
 python3 -m unittest discover -s tests      # or: python3 -m pytest tests
 python3 scripts/fleet.py validate
 ```
+
+## How this was built
+
+I wrote the specs and the rules in [`AGENTS.md`](AGENTS.md); Claude Code wrote
+most of the code on branches, and every change reached `main` through a pull
+request that I reviewed and merged.

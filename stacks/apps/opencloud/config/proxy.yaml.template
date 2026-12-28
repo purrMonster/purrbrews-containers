@@ -9,3 +9,7 @@ role_assignment:
         claim_value: '${LLDAP_ADMIN_GROUP}'
       - role_name: user
         claim_value: '${LLDAP_HOUSEHOLD_GROUP}'
+      # Bots get the user role from their own group, so pixiebob needs no
+      # household membership (Authelia keeps bot groups to this host).
+      - role_name: user
+        claim_value: 'opencloud_bot_accounts'

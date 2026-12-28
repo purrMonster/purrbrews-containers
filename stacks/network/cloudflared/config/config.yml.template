@@ -14,9 +14,11 @@
 # every app, these included, is reachable over Tailscale (tailscale/README.md).
 #
 # Each app goes to its own node's Traefik over HTTPS with the app's name as
-# SNI, so Traefik's real certificate, CrowdSec and Authelia all apply as on
-# the LAN (README: http:// loops on Traefik's redirect; no originServerName
-# means a 502 on Traefik's default certificate).
+# SNI, so Traefik's real certificate, its security headers and Authelia all
+# apply as on the LAN (README: http:// loops on Traefik's redirect; no
+# originServerName means a 502 on Traefik's default certificate). CrowdSec
+# only runs on percolator's Traefik: routes to cellar, mochaPot and grinder
+# skip it until the shared Traefik gets a bouncer.
 
 # The tunnel's UUID is given on the command line, and its credentials come
 # from `cloudflared tunnel create` on sieve: never committed.

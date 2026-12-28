@@ -72,7 +72,9 @@ def fake_bin(directory):
                       'case "$*" in\n'
                       '  info*) exit 0 ;;\n'
                       '  *"user hash"*) cat >/dev/null; echo "\\$2a\\$10\\$' + 'a' * 53 + '" ;;\n'
-                      '  *"hash generate"*) echo "Digest: \\$pbkdf2-sha512\\$310000\\$fixture" ;;\n'
+                      # the digest ends with the password, so a test can tell which value was hashed
+                      '  *"hash generate"*) pw=""; while [ $# -gt 0 ]; do [ "$1" = --password ] && pw="$2"; shift; done\n'
+                      '                     echo "Digest: \\$pbkdf2-sha512\\$310000\\$fixture-$pw" ;;\n'
                       'esac\n')
     sudo = directory / 'sudo'
     sudo.write_text('#!/usr/bin/env bash\nexec "$@"\n')
@@ -442,7 +444,7 @@ class Layout(unittest.TestCase):
             self.assertEqual(ignored.returncode, 0, path)
 
     def test_secrets_conf_kinds(self):
-        kinds = {'hex', 'base64', 'value', 'prompt', 'copy', 'mirror', 'hash', 'rsa'}
+        kinds = {'hex', 'base64', 'value', 'prompt', 'copy', 'mirror', 'hash', 'rsa', 'from'}
         for spec in STACKS.glob('*/*/secrets*.conf'):
             for line in spec.read_text().splitlines():
                 fields = line.split()
@@ -452,6 +454,77 @@ class Layout(unittest.TestCase):
                 self.assertIn(fields[1], kinds, f'{spec}: {line}')
                 if fields[1] in ('copy', 'mirror'):
                     self.assertTrue(app(fields[2]).is_dir(), f'{spec}: {line}')
+                if fields[1] == 'from':   # <node> <app> <KEY>, carried by scripts/update-fleet.sh
+                    self.assertIn(fields[2], NODES, f'{spec}: {line}')
+                    self.assertIn(fields[3], node_conf(fields[2])['APPS'] + node_conf(fields[2])['TOOLS'], f'{spec}: {line}')
+                    self.assertRegex(fields[4], r'^[A-Z_][A-Z0-9_]*$', f'{spec}: {line}')
+
+    @staticmethod
+    def spec_lines(spec):
+        for line in spec.read_text().splitlines():
+            fields = line.split()
+            if fields and not fields[0].startswith('#') and fields[0] != 'NOTE':
+                yield fields
+
+    def runs_on(self, name):
+        return [n for n in NODES if name in node_conf(n)['APPS'] + node_conf(n)['TOOLS']]
+
+    def test_a_hash_is_only_of_a_value_made_on_the_same_node(self):
+        # setup on one node runs the other app's secrets.conf there to get the value, so an app
+        # on another node ends up with two different random values: Paperless's and Immich's
+        # Authelia logins failed at the callback that way (2026-12-27).
+        for spec in STACKS.glob('*/*/secrets*.conf'):
+            for fields in self.spec_lines(spec):
+                if fields[1] == 'hash' and ':' in fields[3]:
+                    source = fields[3].split(':')[0]
+                    for node in self.runs_on(spec.parent.name):
+                        with self.subTest(line=' '.join(fields), node=node):
+                            self.assertIn(source, node_conf(node)['APPS'] + node_conf(node)['TOOLS'],
+                                          f'{spec.parent.name} hashes {fields[3]}, but {source} is not on {node}: '
+                                          'make both halves here and carry the plaintext with `from`')
+
+    def test_a_carried_value_is_made_where_it_is_taken_from(self):
+        for spec in STACKS.glob('*/*/secrets*.conf'):
+            for fields in self.spec_lines(spec):
+                if fields[1] != 'from':
+                    continue
+                node, source, key = fields[2:5]
+                with self.subTest(line=' '.join(fields)):
+                    made = {f[0]: f[1] for s in app(source).glob('secrets*.conf') for f in self.spec_lines(s)}
+                    self.assertIn(key, made, f'{source} on {node} has no {key} to carry')
+                    self.assertNotIn(made[key], ('from', 'prompt'), f'{source} {key} is not made on {node}')
+
+    def test_every_oidc_client_secret_is_hashed_from_the_value_its_app_uses(self):
+        authelia = app('authelia')
+        template = (authelia / 'config/configuration.yml.template').read_text()
+        specs = list(self.spec_lines(authelia / 'secrets.conf'))
+        order = [f[0] for f in specs]
+        lines = {f[0]: f for f in specs}
+        hashed = re.findall(r"client_secret: '\$\{([A-Z_]+)_HASH\}'", template)
+        self.assertGreaterEqual(len(hashed), 8)
+        others = {s.parent.name: {f[0]: f for f in self.spec_lines(s)}
+                  for s in STACKS.glob('*/*/secrets.conf') if s.parent.name != 'authelia'}
+        for plain in hashed:
+            with self.subTest(client=plain):
+                kind, scheme, source = lines[plain + '_HASH'][1:4]
+                self.assertEqual((kind, scheme), ('hash', 'pbkdf2'))
+                if ':' in source:   # an app on percolator makes its own, hashed in the same run
+                    owner, key = source.split(':')
+                    self.assertEqual(key, plain)
+                    self.assertEqual(self.runs_on(owner), ['percolator'])
+                    self.assertEqual(others[owner][plain][1], 'hex')
+                    continue
+                # both halves made here, the plaintext before its hash; an app elsewhere takes it with from
+                self.assertEqual(source, plain)
+                self.assertEqual(lines[plain][1], 'hex')
+                self.assertLess(order.index(plain), order.index(plain + '_HASH'))
+                users = [name for name, keys in others.items() if plain in keys]
+                for name in users:
+                    self.assertEqual(others[name][plain][1:5], ['from', 'percolator', 'authelia', plain], name)
+                self.assertNotIn('percolator', [n for name in users for n in self.runs_on(name)])
+        carried = {name for name, keys in others.items()
+                   if any(f[1:4] == ['from', 'percolator', 'authelia'] for f in keys.values())}
+        self.assertEqual(carried, {'komodo', 'paperless', 'immich'})
 
     # Every registry image by tag and digest: the tag says what it is, the digest
     # makes a routine pull change nothing (a `main` or `latest` included), and
@@ -684,8 +757,17 @@ class Firewall(unittest.TestCase):
 
     def test_cellar_and_bad_tokens(self):
         out = self.dry_run('cellar', 'PROXY_SUBNET=172.30.12.0/24\n')
-        for port in [80, 443, 9120, 8080]:
+        for port in [80, 443]:
             self.assertIn(f'route allow proto tcp from 192.168.1.0/24 to any port {port}', out)
+        # Komodo Core: the four other nodes' Periphery agents, not the whole LAN
+        for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
+            self.assertIn(f'route allow proto tcp from {ip} to any port 9120', out)
+        self.assertNotIn('from 192.168.1.0/24 to any port 9120', out)
+        self.assertNotIn('from 192.168.1.12 to any port 9120', out)
+        # Scrutiny has no login: only the four collectors, not the whole LAN
+        for ip in ['192.168.1.10', '192.168.1.11', '192.168.1.13', '192.168.1.14']:
+            self.assertIn(f'route allow proto tcp from {ip} to any port 8080', out)
+        self.assertNotIn('from 192.168.1.0/24 to any port 8080', out)
         # Home Assistant (host-networked) from the LAN and from this node's Traefik
         self.assertIn('allow proto tcp from 192.168.1.0/24 to any port 8123', out)
         self.assertIn('allow proto tcp from 172.30.12.0/24 to any port 8123', out)
@@ -759,12 +841,15 @@ class Secrets(unittest.TestCase):
         self.assertRegex(authelia, r"(?m)^AUTHELIA_OIDC_JWK_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----\\n")
         lldap = (app('lldap', root) / 'secrets.env.local').read_text()
         password = re.search(r'^LLDAP_ADMIN_PASSWORD=(.*)$', lldap, re.M).group(1)
-        self.assertIn(f'AUTHELIA_LDAP_PASSWORD={password}', authelia)
+        # Authelia binds as korat, never with the LLDAP admin's password.
+        self.assertNotIn(f'AUTHELIA_LDAP_PASSWORD={password}', authelia)
         traefik = (app('traefik-ingress', root) / 'secrets.env.local').read_text()
         self.assertIn('CF_DNS_API_TOKEN=REPLACE_ME', traefik)
         self.assertEqual((app('vaultwarden', root) / 'secrets.env.local').stat().st_mode & 0o777, 0o600)
-        # Only percolator's apps got a secrets file: another node's are untouched.
-        self.assertFalse((app('pihole', root) / 'secrets.env.local').exists())
+        # Only percolator's apps got a secrets file: another node's are untouched. Paperless and
+        # Immich (grinder) used to get one with a value of their own for Authelia to hash.
+        for other in ('pihole', 'paperless', 'immich'):
+            self.assertFalse((app(other, root) / 'secrets.env.local').exists(), other)
         before = {f: f.read_text() for f in (root / 'stacks').glob('*/*/secrets.env.local')}
         self.assertGreater(len(before), 10)
         path = str(Path(root).parent / 'bin') + os.pathsep + os.environ['PATH']
@@ -773,16 +858,110 @@ class Secrets(unittest.TestCase):
         subprocess.run(['bash', '-c', script], env=dict(os.environ, PATH=path), stdin=subprocess.DEVNULL, check=True)
         self.assertEqual(before, {f: f.read_text() for f in (root / 'stacks').glob('*/*/secrets.env.local')})
 
+    @staticmethod
+    def env(path):
+        return {m.group(1): m.group(2).strip("'") for m in re.finditer(r'^([A-Z_0-9]+)=(.*)$', path.read_text(), re.M)}
+
+    def rerun(self, root, directory):
+        path = str(Path(root).parent / 'bin') + os.pathsep + os.environ['PATH']
+        script = (f'source "{root}/stacks/_lib/common.sh"; source "{root}/stacks/_lib/secrets.sh"; '
+                  f'load_node "{directory}"; use_docker; generate_secrets; echo "failed=$SECRETS_FAILED"')
+        return subprocess.run(['bash', '-c', script], env=dict(os.environ, PATH=path), stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, check=True).stdout
+
+    def test_every_oidc_hash_is_of_the_value_its_app_gets(self):
+        root, directory = self.generate('percolator')
+        authelia = self.env(app('authelia', root) / 'secrets.env.local')
+        hashes = [k for k in authelia if k.endswith('_OIDC_CLIENT_SECRET_HASH')]
+        self.assertGreaterEqual(len(hashes), 8)
+        for key in hashes:
+            plain_key = key[:-len('_HASH')]
+            with self.subTest(key=key):
+                owners = [authelia] + [self.env(f) for f in (root / 'stacks').glob('*/*/secrets.env.local')
+                                       if f.parent.name != 'authelia']
+                plain = next(o[plain_key] for o in owners if plain_key in o)
+                self.assertRegex(plain, r'^[0-9a-f]{64}$')
+                self.assertTrue(authelia[key].endswith('$fixture-' + plain), 'the hash is of another value')
+        # grinder takes Paperless's and Immich's from percolator: blank until update-fleet.sh carries it
+        grinder_root, _ = self.generate('grinder')
+        for name, key in [('paperless', 'PAPERLESS_OIDC_CLIENT_SECRET'), ('immich', 'IMMICH_OIDC_CLIENT_SECRET')]:
+            self.assertEqual(self.env(app(name, grinder_root) / 'secrets.env.local')[key], '', name)
+
+    def test_a_stale_hash_from_before_the_carry_is_remade_once(self):
+        # percolator as it was before 2026-12-27: the hashes were of values made in a paperless
+        # and an immich secrets file of its own, and authelia had no plaintext for them.
+        root, directory = self.generate('percolator')
+        file = app('authelia', root) / 'secrets.env.local'
+        text = file.read_text()
+        for name in ('PAPERLESS', 'IMMICH'):
+            text = re.sub(rf'(?m)^{name}_OIDC_CLIENT_SECRET=.*\n', '', text)
+            text = re.sub(rf"(?m)^{name}_OIDC_CLIENT_SECRET_HASH=.*$",
+                          f"{name}_OIDC_CLIENT_SECRET_HASH='$pbkdf2-sha512$310000$fixture-old{name.lower()}'", text)
+        file.write_text(text)
+        before = self.env(file)
+        out = self.rerun(root, directory)
+        self.assertIn('failed=0', out)
+        self.assertIn('remaking PAPERLESS_OIDC_CLIENT_SECRET_HASH', out)
+        after = self.env(file)
+        for name in ('PAPERLESS', 'IMMICH'):
+            plain = after[f'{name}_OIDC_CLIENT_SECRET']
+            self.assertRegex(plain, r'^[0-9a-f]{64}$')
+            self.assertEqual(after[f'{name}_OIDC_CLIENT_SECRET_HASH'], '$pbkdf2-sha512$310000$fixture-' + plain)
+        for key in ('MEALIE_OIDC_CLIENT_SECRET_HASH', 'KOMODO_OIDC_CLIENT_SECRET_HASH', 'AUTHELIA_SESSION_SECRET'):
+            self.assertEqual(after[key], before[key], f'{key} is left alone')
+        # and only once: the next run changes nothing
+        self.rerun(root, directory)
+        self.assertEqual(self.env(file), after)
+
+    def test_a_stale_hash_that_cant_be_remade_is_left_for_the_next_run(self):
+        root, directory = self.generate('percolator')
+        file = app('authelia', root) / 'secrets.env.local'
+        file.write_text(re.sub(r'(?m)^PAPERLESS_OIDC_CLIENT_SECRET=.*\n', '', file.read_text()))
+        docker = Path(root).parent / 'bin' / 'docker'
+        working = docker.read_text()
+        docker.write_text('#!/usr/bin/env bash\ncase "$*" in info*) exit 0 ;; esac\nexit 1\n')
+        out = self.rerun(root, directory)
+        self.assertIn('failed=1', out)
+        self.assertEqual(self.env(file)['PAPERLESS_OIDC_CLIENT_SECRET_HASH'], 'REPLACE_ME',
+                         'a hash that looks set would never be remade')
+        docker.write_text(working)
+        self.assertIn('failed=0', self.rerun(root, directory))
+        after = self.env(file)
+        self.assertEqual(after['PAPERLESS_OIDC_CLIENT_SECRET_HASH'],
+                         '$pbkdf2-sha512$310000$fixture-' + after['PAPERLESS_OIDC_CLIENT_SECRET'])
+
     def test_sieve_ntfy_lists_and_mirror(self):
         root, directory = self.generate('sieve')
         ntfy = (app('ntfy', root) / 'secrets.env.local').read_text()
-        self.assertRegex(ntfy, r"(?m)^NTFY_AUTH_USERS='barista:\$2a\$10\$a{53}:admin,gatus:\$2a\$10\$a{53}:user'$")
+        self.assertRegex(ntfy, r"(?m)^NTFY_AUTH_USERS='barista:\$2a\$10\$a{53}:admin,gatus:\$2a\$10\$a{53}:user"
+                               r",luwak:\$2a\$10\$a{53}:user'$")
         token = re.search(r'^GATUS_NTFY_TOKEN=(tk_[0-9a-f]{29})$', ntfy, re.M).group(1)
-        self.assertIn(f'NTFY_AUTH_TOKENS=gatus:{token}:gatus', ntfy)
+        luwak = re.search(r'^LUWAK_NTFY_TOKEN=(tk_[0-9a-f]{29})$', ntfy, re.M).group(1)
+        self.assertNotEqual(token, luwak)
+        self.assertIn(f'NTFY_AUTH_TOKENS=gatus:{token}:gatus,luwak:{luwak}:luwak', ntfy)
+        self.assertIn('NTFY_AUTH_ACCESS=gatus:purrbrews-alerts:wo,luwak:luwak-briefing:wo', ntfy)
         gatus = (app('gatus', root) / 'secrets.env.local').read_text()
         self.assertIn(f'GATUS_NTFY_TOKEN={token}', gatus)
         self.assertRegex(gatus, r'(?m)^NTFY_CRITICAL_TOPIC=purrbrews-[0-9a-f]{24}$')
         self.assertIn('PERIPHERY_ONBOARDING_KEY=\n', (app('komodo-periphery', root) / 'secrets.env.local').read_text())
+
+    def test_luwak_added_by_hand_in_ntfy_extra_is_not_declared_twice(self):
+        # The old instructions had luwak typed into NTFY_EXTRA_*; ntfy refuses a user declared twice.
+        root, directory = self.generate('sieve')
+        file = app('ntfy', root) / 'secrets.env.local'
+        text = file.read_text()
+        text = re.sub(r'(?m)^NTFY_EXTRA_USERS=.*$', "NTFY_EXTRA_USERS='luwak:$2a$10$bbb:user'", text)
+        text = re.sub(r'(?m)^NTFY_EXTRA_TOKENS=.*$', "NTFY_EXTRA_TOKENS=luwak:tk_byhand:luwak", text)
+        file.write_text(text)
+        self.assertIn('failed=0', self.rerun(root, directory))
+        env = self.env(file)
+        self.assertEqual(env['NTFY_AUTH_USERS'].count('luwak:'), 1)
+        self.assertEqual(env['NTFY_AUTH_TOKENS'].count('luwak:'), 1)
+        self.assertNotIn('luwak:', env['NTFY_AUTH_ACCESS'])   # its access line was left to the hand-made entry
+
+    def test_grinder_luwak_waits_for_its_ntfy_token_from_sieve(self):
+        root, directory = self.generate('grinder')
+        self.assertIn('LUWAK_NTFY_TOKEN=\n', (app('luwak', root) / 'secrets.env.local').read_text())
 
     def test_the_hub_makes_the_backup_password_and_the_others_are_asked_for_it(self):
         # restic's secrets.hook picks the spec from node.conf's BACKUP_HUB.
@@ -1323,13 +1502,83 @@ class FileAndDAVReplacement(unittest.TestCase):
             self.assertEqual(set(client['grant_types']), {'authorization_code', 'refresh_token'})
         policies = oidc['authorization_policies']
         deny = policies['household']['rules'][0]
-        self.assertEqual(deny, {'policy': 'deny', 'subject': ['group:opencloud_bot_accounts']})
+        self.assertEqual(deny['policy'], 'deny')
+        self.assertIn('group:opencloud_bot_accounts', deny['subject'])
         self.assertEqual(policies['opencloud']['default_policy'], 'deny')
-        self.assertEqual(policies['opencloud']['rules'][1]['policy'], '${AUTH_POLICY}')
+        self.assertEqual(policies['opencloud']['rules'][0],
+                         {'policy': 'one_factor', 'subject': ['group:opencloud_bot_accounts']})
+        self.assertEqual(policies['opencloud']['rules'][-1]['policy'], '${AUTH_POLICY}')
         mapping = yaml.safe_load((app('opencloud') / 'config/proxy.yaml.template').read_text())
         self.assertEqual(mapping['role_assignment']['oidc_role_mapper']['role_mapping'], [
             {'role_name': 'admin', 'claim_value': '${LLDAP_ADMIN_GROUP}'},
-            {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'}])
+            {'role_name': 'user', 'claim_value': '${LLDAP_HOUSEHOLD_GROUP}'},
+            {'role_name': 'user', 'claim_value': 'opencloud_bot_accounts'}])
+
+    # Each bot group and the one host it may open (LLDAP README, "Bots and service accounts").
+    BOT_HOSTS = {
+        'group:opencloud_bot_accounts': 'opencloud.${DOMAIN}',
+        'group:llm_api_group': 'llm.${DOMAIN}',
+        'group:perch_api_group': 'gatus-api.${DOMAIN}',
+        'group:${CAFE_WALL_GROUP}': 'cafe.${DOMAIN}',
+        'group:service_accounts': None,
+    }
+
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_every_bot_group_opens_its_one_host_and_nothing_else(self):
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        deny_all = [i for i, r in enumerate(rules)
+                    if r.get('domain_regex') == '^.*$' and r['policy'] == 'deny'
+                    and set(r['subject']) == set(self.BOT_HOSTS)]
+        self.assertEqual(len(deny_all), 1, 'one deny-everywhere rule names every bot group')
+        deny_all = deny_all[0]
+        for i, rule in enumerate(rules):
+            subjects = set(rule.get('subject') or [])
+            bots = subjects & set(self.BOT_HOSTS)
+            if i < deny_all:
+                # Above the deny: only a bot's own allow, for its own host, one group per rule.
+                self.assertEqual(len(subjects), 1, rule)
+                group = subjects.pop()
+                self.assertIn(group, self.BOT_HOSTS, rule)
+                self.assertEqual(rule.get('domain'), self.BOT_HOSTS[group], rule)
+                self.assertEqual(rule['policy'], 'one_factor', rule)
+            elif i > deny_all:
+                # Below it no rule names a bot group, and every human rule comes after it.
+                self.assertFalse(bots, rule)
+        # OIDC: every policy denies every bot group before any person may pass,
+        # except OpenCloud's own bot group on OpenCloud's clients.
+        for name, policy in config['identity_providers']['oidc']['authorization_policies'].items():
+            self.assertEqual(policy['default_policy'], 'deny', name)
+            denied = set()
+            for rule in policy['rules']:
+                if rule['policy'] == 'deny':
+                    denied |= set(rule['subject'])
+                    continue
+                for group in rule['subject']:
+                    if group in self.BOT_HOSTS:
+                        self.assertEqual((name, group), ('opencloud', 'group:opencloud_bot_accounts'))
+                    else:
+                        self.assertTrue(set(self.BOT_HOSTS) <= denied | {'group:opencloud_bot_accounts'},
+                                        f'{name}: people are allowed before every bot group is denied')
+
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_enrolment_rule_asks_for_two_factor_on_a_host_nothing_serves(self):
+        # Authelia hides enrolment until some rule asks for two_factor (authelia README,
+        # "Two-factor"). This rule does, for people only, on a host that must stay unrouted.
+        config = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        rules = config['access_control']['rules']
+        enrol = [i for i, r in enumerate(rules) if r.get('domain') == 'enrol-2fa.${DOMAIN}']
+        everything = next(i for i, r in enumerate(rules) if r.get('domain') == '*.${DOMAIN}')
+        self.assertEqual(len(enrol), 1)
+        self.assertLess(enrol[0], everything, 'the first matching rule wins')
+        self.assertEqual(rules[enrol[0]]['policy'], 'two_factor')
+        self.assertEqual(rules[enrol[0]]['subject'], rules[everything]['subject'])
+        self.assertNotIn('enrol-2fa', Tunnel.routed_hosts(None))
+        self.assertNotIn('enrol-2fa', (app('cloudflared') / 'config' / 'config.yml.template').read_text())
+        # Password-only on purpose: service accounts and the wall screen can't answer a
+        # second factor. A new one_factor rule should be a decision, not a slip.
+        password_only = {r.get('domain') for r in rules if r['policy'] == 'one_factor'}
+        self.assertEqual(password_only, {'opencloud.${DOMAIN}', 'llm.${DOMAIN}', 'gatus-api.${DOMAIN}', 'cafe.${DOMAIN}'})
 
     def test_raw_http_health_checks_speak_http_1_1(self):
         # Chrome's DevTools server rejects HTTP/1.0, so a raw 1.0 probe marks a
@@ -1361,6 +1610,26 @@ class FileAndDAVReplacement(unittest.TestCase):
             cfg = yaml.safe_load((app(name) / 'config/traefik.yml.template').read_text())
             trusted = cfg['entryPoints']['websecure']['forwardedHeaders']['trustedIPs']
             self.assertEqual(trusted, ['${SIEVE_LAN_IP}/32'], name)
+
+    def test_both_traefiks_add_the_security_headers(self):
+        # percolator's traefik-ingress and the shared Traefik on the other
+        # nodes give every route the same HSTS / nosniff / referrer headers.
+        for name in ('traefik-ingress', 'traefik'):
+            cfg = yaml.safe_load((app(name) / 'config/traefik.yml.template').read_text())
+            self.assertIn('security-headers@file', cfg['entryPoints']['websecure']['http']['middlewares'], name)
+            dynamic = yaml.safe_load((app(name) / 'config/dynamic.yml.template').read_text())
+            headers = dynamic['http']['middlewares']['security-headers']['headers']
+            self.assertEqual(headers['stsSeconds'], 31536000, name)
+            self.assertTrue(headers['contentTypeNosniff'], name)
+
+    def test_authelia_binds_as_korat_not_the_directory_admin(self):
+        cfg = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())
+        ldap = cfg['authentication_backend']['ldap']
+        self.assertTrue(ldap['user'].startswith('uid=korat,'), ldap['user'])
+        spec = (app('authelia') / 'secrets.conf').read_text()
+        self.assertNotIn('LLDAP_ADMIN_PASSWORD', spec)
+        self.assertTrue((app('lldap') / 'avatars/korat.svg').exists())
+        self.assertTrue((app('lldap') / 'avatars/korat.jpg').exists())
 
     def test_dav_reader_is_separate_and_household_scoped(self):
         import configparser
@@ -1622,3 +1891,14 @@ class UpgradeGates(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LiteLLMConfig(unittest.TestCase):
+    TEMPLATE = next(ROOT.glob('stacks/*/litellm/config/config.yaml.template'))
+
+    def test_the_rendered_config_is_readable_by_the_image_s_user_and_holds_no_key(self):
+        text = self.TEMPLATE.read_text()
+        self.assertTrue(text.startswith('# render-mode: 0644\n'), 'LiteLLM runs as uid 65532 and must read it')
+        active = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#'))
+        self.assertNotIn('LLM_UPSTREAM_API_KEY}', active, 'the key stays in the environment, not in a 0644 file')
+        self.assertIn('os.environ/LLM_UPSTREAM_API_KEY', active)

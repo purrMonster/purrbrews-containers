@@ -51,7 +51,7 @@ Then, in order (`node.conf`):
 | 2 | `./compose.sh musicassistant up -d` | players on the LAN show up |
 | 3 | `./compose.sh traefik up -d` | certificates issued; both hostnames load |
 | later | `./compose.sh karakeep up -d`, then `fittrackee`, `traccar`, when the owner asks | first visits below |
-| 4 | `./compose.sh komodo-periphery up -d`, `./compose.sh scrutiny-collector up -d` | mochaPot in Komodo and Scrutiny on cellar (copy `komodo-periphery/keys/core.pub` from cellar first) |
+| 4 | `./compose.sh komodo-periphery up -d`, `./compose.sh scrutiny-collector up -d` | mochaPot in Komodo and Scrutiny on cellar (copy `stacks/fleet-management/komodo-periphery/keys/core.pub` from cellar first) |
 | — | `sudo ../../stacks/home/kiosk/setup-kiosk.sh` | Home Assistant's dashboard (on cellar) on the screen after a reboot |
 
 Pi-hole goes before Traefik because both want host ports; Pi-hole's UI moved to 8081

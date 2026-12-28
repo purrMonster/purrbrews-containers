@@ -23,6 +23,9 @@ stacks/
     ├── data-dirs              directories created before `up`       (optional)
     ├── backup                 what gets dumped and backed up         (optional)
     ├── prepare.sh             run before `up`                       (optional)
+    ├── update-prepare.sh      does a hand's step before an update   (optional)
+    ├── update-check.sh        asked before an update; no = held     (optional)
+    ├── update-verify.sh       run after an update on its node       (optional)
     └── config/*.template      rendered next to themselves           (optional)
 
 nodes/<node>/
@@ -82,6 +85,8 @@ few commands that need it; root-owned secrets files break the next run).
 | `./render-configs.sh` | Every `*.template` → the file beside it. A template with an unset or `REPLACE_ME` variable fails and its last good render stays. On a node with `RESOLVER` set, regenerates the Pi-hole records first |
 | `./compose.sh <app> …` | `docker compose` with the env files. Before `up` it checks renders are current, creates `data-dirs`, runs `prepare.sh`, and refuses a resolved config with a `REPLACE_ME` left in it. `--all` goes in `node.conf` order (backwards for `down`); `--list` prints that order. An app this node's `node.conf` doesn't list is refused |
 | `sudo ./firewall.sh` | UFW rules from every app's `firewall` file; `--dry-run` prints them |
+| `scripts/update-fleet.sh` (on the Mac) | Every pending change on every node, one node at a time, through `scripts/update-node.sh` on each: a dry run by default, `--apply` to do it. Only running apps the commit changes are touched; a database is dumped first; an app's `update-check.sh` can hold it (it prints why and what to do), and its `update-verify.sh` reports afterwards. Both change nothing; `update-prepare.sh` does by script what a hand used to (`--dry-run` says what it would do). They get the node directory as their argument. A `secrets.conf` line `KEY from <node> <app> <KEY>` is carried from that node at the end of the run, over SSH, never shown |
+| `scripts/verify-fleet.sh` (on the Mac) | Checks every node and changes nothing: the checkout is on the commit with no edits, every app runs healthy on the image git pins (one stopped by hand is skipped), backup timers are on and the last nightly run passed, ufw is on with no rules left over, and no node sets a fleet address differently. Opens each Traefik route from the Mac. Writes and opens a status page under `~/Library/Logs/purrbrews/`; exits 1 if anything failed |
 | `sudo ./backup.sh <cmd>` | The node's backups from every app's `backup` file: `plan` (no sudo), `doctor`, `keys`, `nightly`, `restic …`. See [Backups](#backups) |
 
 **Env files, later ones win:** `stacks/fleet.env` → `/opt/purrbrews/.env` (written when
@@ -98,16 +103,19 @@ LLDAP_JWT_SECRET                  hex 64                  # random hex, 64 chars
 HA_DB_USERNAME                    value homeassistant     # a fixed default
 CF_DNS_API_TOKEN                  prompt Cloudflare API token (…)
 PERIPHERY_ONBOARDING_KEY          prompt optional …       # blank is a valid answer
-AUTHELIA_LDAP_PASSWORD            copy lldap LLDAP_ADMIN_PASSWORD
+CROWDSEC_BOUNCER_KEY              copy crowdsec CROWDSEC_BOUNCER_KEY
 GATUS_NTFY_TOKEN                  mirror ntfy GATUS_NTFY_TOKEN   # re-copied every run
 VAULTWARDEN_ADMIN_TOKEN           hash argon2 VAULTWARDEN_ADMIN_PASSWORD
-IMMICH_OIDC_CLIENT_SECRET_HASH    hash pbkdf2 immich:IMMICH_OIDC_CLIENT_SECRET
+MEALIE_OIDC_CLIENT_SECRET_HASH    hash pbkdf2 mealie:MEALIE_OIDC_CLIENT_SECRET   # same node only
+KOMODO_OIDC_CLIENT_SECRET         from percolator authelia KOMODO_OIDC_CLIENT_SECRET   # carried by update-fleet.sh
 AUTHELIA_OIDC_JWK_PRIVATE_KEY     rsa 2048
 NOTE copy RESTIC_PASSWORD to flask if you haven't yet
 ```
 
 Hashes are made with the app's own image (the tag is read from the node's compose
-files). Anything odder goes in `<app>/secrets.hook`, sourced afterwards (sieve's ntfy
+files), and remade whenever the value they hash is new in that run. A hash only of
+a value made on the same node: for an app on another node, keep both halves with the
+hashing app and carry the plaintext over with `from`. Anything odder goes in `<app>/secrets.hook`, sourced afterwards (sieve's ntfy
 builds its user lists that way). To rotate a value, delete its line from
 `secrets.env.local` and run setup again.
 
