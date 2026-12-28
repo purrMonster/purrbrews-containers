@@ -156,6 +156,26 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — meowGram stays signed in: its own Authelia token lifespan (issue 203)
+
+**What.** Authelia's OIDC config gets one custom lifespan, `meowgram`: 1 h access token, 1 year refresh token.
+Only the `meowgram` client uses it; every other client keeps Authelia's defaults (1 h access, 90 min refresh).
+A test pins that. Vaultwarden, the other app in the issue, left Authelia on 2026-12-26 (its own login), so it
+needs nothing here.
+**Why.** meowGram signed people out when left closed for more than 90 minutes. The owner chose (2026-12-27) a
+long rotating refresh token over tokens that never expire, since meowGram is reachable through the tunnel.
+**Evidence.** The real `authelia:4.39.28` image (the pinned digest): `validate-config` on the rendered
+template passes with the same warnings as `main`. A scratch Authelia with this client: the code exchange and
+a refresh both answer `expires_in` 3599; each refresh returns a new refresh token, the old one then gets
+`invalid_grant`, and reusing it also kills the newer one (reuse detection). With the test lifespan set to 5 s,
+meowGram's refresh token failed after 8 s while another client's (default) still worked, so the custom
+lifespan applies. Fleet tests (as root): 156 passed, 45 skipped.
+**Not checked.** A year-long token on the real percolator; that meowGram's app refreshes one request at a time
+(two refreshes racing with the same token would trip reuse detection and sign that device out).
+**How to undo.** Revert the commit and run `--only authelia`: meowGram goes back to the 90-minute refresh token.
+Tokens already issued keep the lifespan they were issued with.
+**Where we stopped / next step.** Owner merges, runs `--only authelia` from the Mac, then leaves meowGram
+closed for a day (issue 203's done check).
 ## 2026-12-28 — n8n and Actual Budget retired from the fleet
 
 **What.** `stacks/automation/n8n` and `stacks/apps/actualbudget` are gone, with everything that pointed at them:
