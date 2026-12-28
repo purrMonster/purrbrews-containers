@@ -1529,6 +1529,7 @@ class FileAndDAVReplacement(unittest.TestCase):
         'group:perch_api_group': 'gatus-api.${DOMAIN}',
         'group:${CAFE_WALL_GROUP}': 'cafe.${DOMAIN}',
         'group:service_accounts': None,
+        'group:meowgram_bots': None,
     }
 
     @unittest.skipUnless(yaml, 'needs PyYAML')
@@ -1878,6 +1879,61 @@ class MeowgramWebPushKey(unittest.TestCase):
         self.assertIn('WEB_PUSH_SUBJECT: https://meow.${DOMAIN}', compose)
         self.assertIn('MEOWGRAM_WEB_PUSH_ENABLED=false',
                       (ROOT / 'nodes/percolator/local.env.example').read_text())
+
+
+class MeowgramBots(unittest.TestCase):
+    """meowGram's bots: LDAPS from LLDAP with a certificate made on the node, everything off by default."""
+
+    @unittest.skipUnless(AS_ROOT and shutil.which('openssl'), 'needs root (to set owners) and openssl')
+    def test_lldap_certificate_is_made_once_for_the_name_lldap_and_its_ca_key_is_not_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / 'bin'
+            fake.mkdir()
+            (fake / 'sudo').write_text('#!/bin/sh\nexec "$@"\n')
+            (fake / 'sudo').chmod(0o755)
+            env = dict(os.environ, PATH=f'{fake}{os.pathsep}{os.environ["PATH"]}')
+            run = lambda: subprocess.run(['bash', str(app('lldap') / 'prepare.sh'), str(root / 'data')],
+                                         env=env, capture_output=True, text=True)
+            made = run()
+            self.assertEqual(made.returncode, 0, made.stderr)
+            tls, pub = root / 'data/lldap/tls', root / 'data/lldap-ca-public'
+            self.assertNotIn('PRIVATE KEY', made.stdout + made.stderr)
+            self.assertEqual(sorted(f.name for f in tls.iterdir()), ['lldap.crt', 'lldap.key'])
+            self.assertEqual(sorted(f.name for f in pub.iterdir()), ['ca.crt'])   # no CA key anywhere
+            self.assertEqual((tls / 'lldap.key').stat().st_mode & 0o777, 0o600)
+            check = subprocess.run(['openssl', 'verify', '-CAfile', str(pub / 'ca.crt'), '-verify_hostname', 'lldap',
+                                    str(tls / 'lldap.crt')], capture_output=True, text=True)
+            self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+            before = (tls / 'lldap.crt').read_text()
+            self.assertEqual(run().returncode, 0)
+            self.assertEqual((tls / 'lldap.crt').read_text(), before)   # a second start keeps it
+            (pub / 'ca.crt').unlink()   # a missing piece makes all of it again, so the pair always matches
+            self.assertEqual(run().returncode, 0)
+            self.assertNotEqual((tls / 'lldap.crt').read_text(), before)
+            self.assertEqual(subprocess.run(['openssl', 'verify', '-CAfile', str(pub / 'ca.crt'),
+                                             str(tls / 'lldap.crt')], capture_output=True).returncode, 0)
+
+    def test_bots_and_ldaps_are_off_by_default_and_wired_to_each_other(self):
+        lldap = (app('lldap') / 'docker-compose.yml').read_text()
+        meow = (app('meowgram') / 'docker-compose.yml').read_text()
+        local = (ROOT / 'nodes/percolator/local.env.example').read_text()
+        self.assertIn('LLDAP_LDAPS_OPTIONS__ENABLED: ${LLDAP_LDAPS_ENABLED:-false}', lldap)
+        self.assertIn('LLDAP_LDAPS_OPTIONS__CERT_FILE: /data/tls/lldap.crt', lldap)
+        self.assertNotIn('6360:', lldap)   # never published
+        self.assertIn('BOT_BASIC_AUTH_ENABLED: ${MEOWGRAM_BOTS_ENABLED:-false}', meow)
+        self.assertIn('BOT_LDAP_URL: ldaps://lldap:6360', meow)
+        self.assertIn('${DATA_DIR}/lldap-ca-public:/run/lldap-ca:ro', meow)
+        self.assertIn('BOT_LDAP_CA_FILE: /run/lldap-ca/ca.crt', meow)
+        self.assertIn('BOT_LDAP_ALLOWED_GROUP: cn=meowgram_bots,', meow)
+        self.assertIn('BOT_TRUSTED_PROXY_CIDRS: ${PROXY_SUBNET}', meow)
+        for line in ('LLDAP_LDAPS_ENABLED=false', 'MEOWGRAM_BOTS_ENABLED=false'):
+            self.assertIn(line, local)
+        apps = (ROOT / 'nodes/percolator/node.conf').read_text()
+        self.assertLess(apps.index(' lldap '), apps.index(' meowgram '), 'LLDAP and its certificate come first')
+        for name in ('pourover', 'tabbytally'):
+            self.assertNotIn('meowgram-server:8080', (app(name) / 'docker-compose.yml').read_text(),
+                             'Basic only works through the proxy, over HTTPS')
 
 
 class UpgradeGates(unittest.TestCase):

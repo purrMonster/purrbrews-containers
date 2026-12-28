@@ -44,6 +44,22 @@ balance and add the bills. Without a typed balance the briefing has no balance l
 It opens `/api/briefing` and nothing else. In luwak's settings the address is `http://tabbytally:8790`: both are on this
 node, and the `https` address doesn't work from a container here, because the firewall only lets the LAN reach Traefik.
 
+## Messages through meowGram
+
+tabbyTally can tell someone in meowGram that a payment has no bill or a limit is passed. It names a person and a count,
+never a shop or an amount. Off until meowGram's bots are on ([meowgram/README.md](../meowgram/README.md), "Bots").
+Then, as `barista` in `/opt/purrbrews/nodes/grinder`:
+
+```bash
+./setup-secrets.sh            # the four TABBYTALLY_MEOWGRAM_ questions: https://meow. and the domain, the bot's login, group blank
+./compose.sh tabbytally up -d --wait
+```
+
+Each person switches messages on under Settings, Reminders, and **Send a test message** there shows whether it works.
+That first test, in the lounge, also makes the bot known to meowGram. To send to a private group instead (tabbyTally
+0.6.1 or newer): add the bot to the group in meowGram, put the group's id in `TABBYTALLY_MEOWGRAM_CHANNEL` in
+`secrets.env.local`, and `up -d` again. Until the bot is in the group, Settings shows the messages as refused.
+
 ## Is it working?
 
 - [ ] `https://tabbytally.${DOMAIN}` shows the sign-in page, and from mobile data with Tailscale off it doesn't open.

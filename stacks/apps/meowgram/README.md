@@ -99,16 +99,72 @@ Rolling back = restore that dump into a fresh database and run the old images
 (meowGram's `docs/releases/release-2/rollout.md`, "Recovery B"): every message
 since the dump is lost, so it's the owner's call.
 
-### 2.0.0 (R2): bot accounts, off
+### Bots: pourOver and tabbyTally, off until switched on
 
-2.0.0 adds bot accounts (HTTP Basic, checked against LLDAP) and
-`POST /api/messages` for them, for pourOver. `BOT_BASIC_AUTH_ENABLED` is
-`"false"` here: people sign in exactly as before and any Basic request gets 401.
-Turning bots on is its own change: an LLDAP reader account and a bot group
-(cat-breed names, owner picks), the reader password and LLDAP's CA under
-`secrets/`, the `BOT_LDAP_*` settings and `BOT_TRUSTED_PROXY_CIDRS` (the `proxy`
-network), Traefik passing `Authorization` on `/api` (it does by default). Once a
-bot message exists, the keep-data rollback to 1.x is gone for good.
+Programs sign in to meowGram as bots, not through Authelia. How it works is in
+meowGram's own README, "How bots sign in"; in short: an LLDAP account in
+`meowgram_bots`, HTTP Basic on every request, only to read (`GET /api/messages/sync`)
+and post (`POST /api/messages`), only over HTTPS through Traefik, and checked
+against LLDAP over LDAPS each time. A bot reads the lounge and the groups a person
+adds it to, nothing else. Off (`MEOWGRAM_BOTS_ENABLED=false`): people sign in
+exactly as before and any Basic request gets 401.
+
+| Account | Job | LLDAP groups (only these) |
+|---|---|---|
+| `devonrex` | meowGram's reader: looks each bot up | `service_accounts`, `lldap_strict_readonly` |
+| `bengal` | pourOver in meowGram | `service_accounts`, `meowgram_bots` |
+| `toyger` | tabbyTally's messages | `service_accounts`, `meowgram_bots` |
+
+Each needs its avatar (lldap README, "Avatars"). Authelia denies `meowgram_bots`
+everywhere, as it does every bot group, and meow.${DOMAIN} has no ForwardAuth, so
+Traefik passes `Authorization` through untouched.
+
+**Switching them on**, on percolator in `/opt/purrbrews/nodes/percolator`:
+
+1. LLDAP UI: make the group `meowgram_bots` and the three accounts above, each with
+   a long random password (32+ characters: meow.${DOMAIN} is reachable from the
+   internet through the tunnel, so the passwords are what keep guessers out).
+2. LDAPS: `LLDAP_LDAPS_ENABLED=true` in `.env.local`, then
+   `./compose.sh lldap up -d --wait` (its `prepare.sh` makes the certificate; lldap
+   README, "LDAPS"). Authelia and Radicale don't notice.
+3. The reader's password, as a file meowGram reads:
+
+   ```bash
+   read -rs PW && printf %s "$PW" | sudo install -o 10001 -g "$(id -g)" -m 440 /dev/stdin /srv/data/meowgram/secrets/bot-ldap-reader-password; unset PW
+   ```
+
+4. `MEOWGRAM_BOTS_ENABLED=true` in `.env.local`, then
+   `./compose.sh meowgram up -d --wait`.
+5. Check, from your Mac or any LAN machine (a wrong password must be 401, a good one
+   200 and a JSON array):
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -u bengal:wrong 'https://meow.<domain>/api/messages/sync?after=2026-12-28T00:00:00Z'
+   curl -s -u bengal 'https://meow.<domain>/api/messages/sync?after=2026-12-28T00:00:00Z&scope=member' | head -c 300; echo
+   ```
+
+   A 503 here means meowGram can't reach LLDAP over LDAPS (step 2). That good
+   request also makes `bengal` known to meowGram, so it shows in the
+   member picker. Do the same once for `toyger`.
+6. pourOver and tabbyTally on grinder: their READMEs, "meowGram" and "Messages
+   through meowGram". In meowGram, start a group with yourself (and anyone else who
+   wants pourOver there) and `bengal`, and write `@pourover what's due today`: the answer comes
+   back in that group.
+
+**Done when:** `@pourover` in a group gets its answer there; the same sync for a
+group `bengal` isn't in answers 403 (`&channel_id=<that group's id>` instead of
+`&scope=member`); a tabbyTally test message arrives.
+
+**Way back:** `MEOWGRAM_BOTS_ENABLED=false` and `./compose.sh meowgram up -d`; bots
+get 401 at once, and their messages stay. LDAPS can stay on or go off the same way;
+nothing else uses it. Disabling an account in LLDAP stops that one bot alone.
+
+**Gotchas:** with bots on, the server refuses to start if the reader's password file
+or LLDAP's `ca.crt` is missing, and then chat is down for everyone: set
+`MEOWGRAM_BOTS_ENABLED=false` and `up -d` brings it straight back. A bot's identity is its LLDAP account (`entryUUID`), so deleting and
+re-making `bengal` makes a new bot that has to be added to its groups again. If
+LLDAP is down, bots get 503 and retry; people are unaffected. A new LLDAP
+certificate (lldap README, "LDAPS") needs `./compose.sh meowgram up -d` after it.
 
 ### 3.0.0 (v3): groups, photos, iPhone alerts
 

@@ -156,6 +156,25 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — meowGram bots: LDAPS on LLDAP, bot sign-in wired, all off (issue 76 in meowGram)
+
+**What:** everything the fleet needs for pourOver and tabbyTally to talk in meowGram, switched off.
+- LLDAP serves LDAPS on 6360 beside plain 3890 once `LLDAP_LDAPS_ENABLED=true` (default `false`). Its new `prepare.sh` makes the certificate for the name `lldap` the first time: `/srv/data/lldap/tls/` (in LLDAP's backup), signed by a one-off private CA whose key is thrown away; the CA's `ca.crt` goes to `/srv/data/lldap-ca-public/`. Not published.
+- meowGram: `BOT_BASIC_AUTH_ENABLED` from `MEOWGRAM_BOTS_ENABLED` (default `false`), plus the `BOT_LDAP_*` settings (`ldaps://lldap:6360`, that CA, reader `uid=${MEOWGRAM_BOT_READER}`, group `meowgram_bots`, namespace `purrbrews-lldap`) and `BOT_TRUSTED_PROXY_CIDRS=${PROXY_SUBNET}`. The reader's password is a file in `secrets/`, put there by hand like the Immich key.
+- Authelia: `meowgram_bots` joins the deny-everywhere bot list; the bot-hosts test knows it (no Authelia host).
+- pourOver and tabbyTally on grinder: the address to give is `https://meow.${DOMAIN}`; tabbyTally gets a `secrets.conf` for its bot login, plus `MEOWGRAM_*` and `WEB_URL` for its worker.
+- READMEs: meowgram "Bots" (accounts, steps, done check, way back), lldap "LDAPS" and three rows in its bots table (`devonrex`, `bengal`, `toyger`, names proposed, owner to confirm), pourover step 4, tabbytally "Messages through meowGram".
+
+**Why:** requirement #11 (meowGram issue 76). meowGram 3.0.1 already has the bot API; it accepts only `ldaps://`, which LLDAP didn't offer (owner chose LDAPS on LLDAP over a meowGram code change, 2026-12-28). `PROXY_SUBNET`, not Traefik's /32 as purrCafe does: here it only decides that the request came over HTTPS, not who the caller is; the bot's password still has to match in LLDAP, and a /32 would break bots whenever Traefik is recreated.
+
+**Evidence:** `python -m pytest tests`: 195 passed, 10 skipped as a normal user; 160 passed, 45 skipped as root. New `MeowgramBots` tests: the certificate is made once, verifies for `lldap` against `ca.crt`, keeps no CA key, the key is 600, a missing piece remakes the pair; everything defaults off and LLDAP comes before meowGram in percolator's order. Separately, a Go client with meowGram's exact TLS settings (system roots plus the CA file, `ServerName` from the URL) completed a handshake against the generated certificate and refused another name.
+
+**Not checked:** anything on percolator or grinder: LLDAP 0.6.4 actually serving 6360 with the PEM key, its user reading `/data/tls`, grinder's containers resolving and reaching `meow.${DOMAIN}` (see 2026-12-27 container DNS note in requirements #15), a real bot round trip. The steps in meowgram/README.md, "Bots" check each.
+
+**Undo:** revert. On the node: `MEOWGRAM_BOTS_ENABLED=false` and `LLDAP_LDAPS_ENABLED=false`, `up -d` for both; people's sign-in never depends on either.
+
+**Where we stopped / next step:** owner confirms the three account names (avatars follow), merges this PR, pourOver PR 22 and tabbyTally PR 17, tags pourOver `v0.1.3` and tabbyTally `v0.6.1` (pins follow), then meowgram/README.md, "Bots", steps 1 to 6.
+
 ## 2026-12-28 — meowGram: Web Push settings ready for 3.1, off until then
 
 **What:** meowGram's stack gets the three Web Push settings (`WEB_PUSH_ENABLED`, `WEB_PUSH_KEY_FILE`, `WEB_PUSH_SUBJECT`) and a `prepare.sh` that makes the signing key on percolator the first time `compose.sh` starts the app (`/srv/data/meowgram/secrets/web-push-key.pem`, P-256, owner 10001, mode 440, in the backup). New `.env.local` switch `MEOWGRAM_WEB_PUSH_ENABLED`, default `false`. The README's "3.1" section has the steps.

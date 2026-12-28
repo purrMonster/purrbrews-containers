@@ -44,12 +44,30 @@ services:
       # Push: a Firebase service account at ${DATA_DIR}/meowgram/secrets/
       # (README). Empty means push is off; chat works without it.
       GOOGLE_APPLICATION_CREDENTIALS: ${MEOWGRAM_FCM_CREDENTIALS}
-      # 2.0.0 (R2) adds bot accounts that sign in with HTTP Basic against
-      # LLDAP, and POST /api/messages for them. Off until the pourOver pilot is
-      # approved on its own: it needs an LLDAP reader and a bot group, which
-      # are auth changes (meowGram docs/releases/release-2/rollout.md). With it
-      # off, people sign in exactly as before.
-      BOT_BASIC_AUTH_ENABLED: "false"
+      # Bots (pourOver, tabbyTally): HTTP Basic on sync and send only, checked
+      # against LLDAP on every request (meowGram's README, "How bots sign in";
+      # this README, "Bots"). Off until MEOWGRAM_BOTS_ENABLED=true; with it off,
+      # people sign in exactly as before and any Basic request gets 401.
+      BOT_BASIC_AUTH_ENABLED: ${MEOWGRAM_BOTS_ENABLED:-false}
+      # meowGram accepts ldaps:// only: LLDAP on 6360 (LLDAP_LDAPS_ENABLED=true),
+      # trusted through the CA lldap/prepare.sh made.
+      BOT_LDAP_URL: ldaps://lldap:6360
+      BOT_LDAP_CA_FILE: /run/lldap-ca/ca.crt
+      BOT_LDAP_BASE_DN: ou=people,${LDAP_BASE_DN}
+      # The reader looks each bot up (lldap_strict_readonly, nothing else); its
+      # password is a file in secrets/, put there by hand (README, "Bots").
+      BOT_LDAP_READER_DN: uid=${MEOWGRAM_BOT_READER:-devonrex},ou=people,${LDAP_BASE_DN}
+      BOT_LDAP_READER_PASSWORD_FILE: /run/secrets/bot-ldap-reader-password
+      # A bot must be directly in this group (and in service_accounts, which
+      # Authelia denies everywhere).
+      BOT_LDAP_ALLOWED_GROUP: cn=meowgram_bots,ou=groups,${LDAP_BASE_DN}
+      # Names this directory in meowGram's bot identities. Never change it: a
+      # new value makes every bot a new one.
+      BOT_LDAP_DIRECTORY_NAMESPACE: purrbrews-lldap
+      # Basic only over HTTPS: Traefik terminates it and says so in
+      # X-Forwarded-Proto, believed only from the proxy network. Bots therefore
+      # use https://meow.${DOMAIN}, never this container's own address.
+      BOT_TRUSTED_PROXY_CIDRS: ${PROXY_SUBNET}
       # 3.0.0 (v3) adds photos and videos, kept in Immich, and alerts for iPhones
       # through ntfy.sh. Both off until their secret is in place (README, "3.0.0").
       # Immich is on grinder, so it's reached by its own name; the key never leaves this server.
@@ -70,6 +88,7 @@ services:
       WEB_PUSH_SUBJECT: https://meow.${DOMAIN}
     volumes:
       - ${DATA_DIR}/meowgram/secrets:/run/secrets:ro
+      - ${DATA_DIR}/lldap-ca-public:/run/lldap-ca:ro
     # The image's own check, spelled out. 127.0.0.1, not localhost: busybox
     # wget tries ::1 only (runbook, 2026-10-13).
     healthcheck:

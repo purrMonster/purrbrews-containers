@@ -112,6 +112,9 @@ access_control:
         - 'group:llm_api_group'
         - 'group:perch_api_group'
         - 'group:${CAFE_WALL_GROUP}'
+        # meowGram's bots sign in to meowGram itself, against LLDAP, and need
+        # no Authelia page: denied here like the rest (lldap README, bots table).
+        - 'group:meowgram_bots'
       policy: deny
 
     # --- People. ---

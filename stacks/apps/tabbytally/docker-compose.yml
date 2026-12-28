@@ -6,7 +6,7 @@
 # No Authelia in front: luwak reads /api/briefing with a key of its own, which can't follow a login page.
 #
 # keys and setup run once and stop. Passwords and keys are made on first start under keys/, one folder
-# per service, so nothing here goes in secrets.conf.
+# per service; secrets.conf holds only the meowGram bot's login (README, "Messages through meowGram").
 #
 # Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
 x-app: &app
@@ -103,6 +103,13 @@ services:
       <<: *database
       PGUSER: tabby_worker
       PGPASSWORD_FILE: /keys/database
+      # The worker writes and sends the messages through meowGram's bot API. Blank URL = none.
+      # WEB_URL is the link in them. MEOWGRAM_CHANNEL needs 0.6.1; 0.6.0 ignores it.
+      WEB_URL: https://tabbytally.${DOMAIN}
+      MEOWGRAM_URL: ${TABBYTALLY_MEOWGRAM_URL}
+      MEOWGRAM_USER: ${TABBYTALLY_MEOWGRAM_USER}
+      MEOWGRAM_PASSWORD: ${TABBYTALLY_MEOWGRAM_PASSWORD}
+      MEOWGRAM_CHANNEL: ${TABBYTALLY_MEOWGRAM_CHANNEL}
     volumes:
       - ${DATA_DIR:?}/tabbytally/keys/worker:/keys:ro
 
@@ -116,6 +123,8 @@ services:
       PGPASSWORD_FILE: /keys/database
       MAILROOM_PUBLIC_KEY_FILE: /keys/mail_key_public
       WEB_URL: https://tabbytally.${DOMAIN}
+      # Only whether messages are possible (Settings, Reminders); the worker sends them.
+      MEOWGRAM_URL: ${TABBYTALLY_MEOWGRAM_URL}
       # luwak asks for http://tabbytally:8790 over the proxy network. Any other name is refused.
       ALSO_CALLED: tabbytally
       BACKUPS_BY: the fleet's nightly backup

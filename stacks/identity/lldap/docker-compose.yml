@@ -21,6 +21,14 @@ services:
       # nothing: change the admin password in the UI, then update
       # lldap/secrets.env.local and authelia/secrets.env.local to match.
       LLDAP_LDAP_USER_PASS: ${LLDAP_ADMIN_PASSWORD}
+      # LDAPS on 6360, for meowGram's bot sign-in, which accepts only ldaps://
+      # (README, "LDAPS"). prepare.sh makes the certificate under /data/tls. Off
+      # until LLDAP_LDAPS_ENABLED=true in .env.local; plain 3890 stays as it is
+      # for Authelia and Radicale. Not published: only the proxy network sees it.
+      LLDAP_LDAPS_OPTIONS__ENABLED: ${LLDAP_LDAPS_ENABLED:-false}
+      LLDAP_LDAPS_OPTIONS__PORT: "6360"
+      LLDAP_LDAPS_OPTIONS__CERT_FILE: /data/tls/lldap.crt
+      LLDAP_LDAPS_OPTIONS__KEY_FILE: /data/tls/lldap.key
     volumes:
       - ${DATA_DIR}/lldap:/data
     ports:

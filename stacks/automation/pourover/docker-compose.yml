@@ -63,7 +63,8 @@ services:
       NTFY_URL: https://ntfy.${DOMAIN}
       NTFY_TOKEN_USER_A: ${POUROVER_USER_A_NTFY_TOKEN}
       NTFY_TOKEN_USER_B: ${POUROVER_USER_B_NTFY_TOKEN}
-      # meowGram's bot API (its Release 2). Blank URL = the bot is off; pourOver still runs.
+      # meowGram's bot API (meowgram/README.md, "Bots"). Blank URL = the bot is off; pourOver still runs.
+      # Groups need pourOver 0.1.3; 0.1.2 reads the lounge only.
       MEOWGRAM_URL: ${POUROVER_MEOWGRAM_URL}
       MEOWGRAM_BOT_USER: ${POUROVER_MEOWGRAM_BOT_USER}
       MEOWGRAM_BOT_PASSWORD: ${POUROVER_MEOWGRAM_BOT_PASSWORD}

@@ -71,6 +71,9 @@ it that way). A person in a bot group is denied everywhere too, so keep people o
 | `siamese` | pourOver calling LiteLLM | `service_accounts`, `llm_api_group` | `llm.${DOMAIN}` | one account per caller |
 | `korat` | Authelia's own directory login (password resets) | `service_accounts`, `lldap_password_manager` | LDAP only, no Authelia page | arrives with the security-review fix; until then Authelia binds as `admin` |
 | `luwak` | luwak, the assistant | `service_accounts` | no Authelia page | luwak's Home Assistant, ntfy, Forgejo and Vikunja access are tokens in those apps |
+| `devonrex` | meowGram's directory reader for bot sign-in | `service_accounts`, `lldap_strict_readonly` | LDAPS reads, no Authelia page | meowGram binds as it to look a bot up; its password is a file in meowGram's `secrets/` |
+| `bengal` | pourOver in meowGram | `service_accounts`, `meowgram_bots` | meowGram's sync and send only, checked by meowGram itself | no Authelia page; `meowgram_bots` is in Authelia's deny list |
+| `toyger` | tabbyTally's messages in meowGram | `service_accounts`, `meowgram_bots` | the same | its own account, not bengal's |
 | `abyssinian` | to confirm (owner) | `service_accounts`, plus its job's group | that group's host only | also a Home Assistant user of the same name |
 
 Not in LLDAP, and not touched by these rules: Forgejo's `kneader` (meowmery, write on the
@@ -82,6 +85,28 @@ cat-breed name the owner picks; a long random password), add it to `service_acco
 (below), and add its row here. A job with no group yet needs one, an allow rule for its host
 above the bots' deny in Authelia's template, its group in that deny's list, and the test's
 `BOT_HOSTS`.
+
+## LDAPS
+
+Plain LDAP on 3890 is what Authelia and Radicale use, inside the proxy network.
+meowGram's bot sign-in accepts only `ldaps://`, so LLDAP also serves LDAPS on 6360
+once `LLDAP_LDAPS_ENABLED=true` is in `.env.local` (default false). Neither port is
+published; only containers on percolator's proxy network reach them.
+
+`prepare.sh` makes the certificate before every `up` if a piece is missing: a
+certificate for the name `lldap` in `/srv/data/lldap/tls/` (inside LLDAP's data, so
+in its backup), signed by a one-off private CA whose key is thrown away straight
+after, and that CA's `ca.crt` in `/srv/data/lldap-ca-public/`, which meowGram
+mounts. Ten years. To make a new one: delete both folders,
+`./compose.sh lldap up -d --wait`, then `./compose.sh meowgram up -d --wait`.
+
+Check it: `sudo docker logs lldap 2>&1 | grep -i ldaps | tail -2` shows it listening
+on 6360, and meowGram's bot check (meowgram README, "Bots", step 5) answers 200, not
+503, which proves the whole path: meowGram reached LLDAP on 6360 and trusted its
+certificate.
+
+**Way back:** `LLDAP_LDAPS_ENABLED=false` and `./compose.sh lldap up -d`. Bots then
+get 503 in meowGram; people are unaffected.
 
 ## Avatars
 

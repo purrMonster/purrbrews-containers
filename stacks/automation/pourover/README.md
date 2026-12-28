@@ -29,8 +29,12 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked
 3. **ntfy.** A topic name per person (needed: the config won't render without one) and,
    optionally, a token that may write it (sieve's ntfy). Without the token nothing is
    delivered there; replies still come back in meowGram.
-4. **meowGram:** leave its four questions blank until meowGram's bot API ships. Without it
-   pourOver runs and answers `/inbound`, but nobody can text it yet.
+4. **meowGram:** its four questions stay blank until meowGram's bots are on
+   ([meowgram/README.md](../../apps/meowgram/README.md), "Bots"). Then: the address is
+   `https://meow.` and the domain (bot sign-in only works through the proxy), the user and
+   password are the bot account's from LLDAP, and the group is blank so pourOver hears the
+   lounge and every group a person adds it to. Without it pourOver runs and answers
+   `/inbound`, but nobody can text it yet. Groups need pourOver 0.1.3.
 
 ## Bring-up
 
