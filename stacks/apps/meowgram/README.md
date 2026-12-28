@@ -10,7 +10,7 @@ sleeps or games, and its database is in percolator's nightly dumps.
 | Images | `ghcr.io/purrmonster/meowgram-server` and `meowgram-web`, built by meowGram's release workflow from a version tag; `postgres:18.6`. meowGram's own compose builds from source, for its testing only |
 | URL | `https://meow.${DOMAIN}` (web app; `/api`, `/ws`, `/healthz` go to the backend) |
 | Sign-in | Authelia OIDC, public client `meowgram` (PKCE), `household` policy. No ForwardAuth |
-| Data | `/srv/data/meowgram/postgres` (dumped nightly, `backup`), `/srv/data/meowgram/secrets` (Firebase, Immich and ntfy keys, all optional; in the backup) |
+| Data | `/srv/data/meowgram/postgres` (dumped nightly, `backup`), `/srv/data/meowgram/secrets` (Firebase, Immich and ntfy keys, all optional, and the Web Push key that `prepare.sh` makes; in the backup) |
 | Secrets | `MEOWGRAM_DB_PASSWORD` (generated); the Firebase service account, the Immich key and the ntfy topic key, each only if its feature is wanted |
 | Published ports | none: Traefik only |
 
@@ -150,6 +150,26 @@ it's the 3.0.0 upgrade.
 
 **Way back** for either: set it to `false` and run `up -d` again. Messages stay;
 photos show again when it's back on.
+
+### 3.1: Web Push
+
+3.1 can notify the web app and the iPhone Home Screen app the browser's own way,
+through Apple's, Google's or Mozilla's push service, with no ntfy app needed. Those
+services see only the push address and an encrypted "New message"; the subject they
+can reach is `https://meow.${DOMAIN}`. Schema 10 → 11 (one new table), so take the
+dump above first; `return_to_2.0.0.sql` still works from 11.
+
+The signing key is made on percolator by `prepare.sh`, the first time `compose.sh`
+starts meowGram: `/srv/data/meowgram/secrets/web-push-key.pem`, owner 10001, mode 440.
+It's never made again, because a new key means everyone turns notifications on
+again. It's in the backup with the other secrets. Once the image is 3.1:
+
+```bash
+# .env.local: MEOWGRAM_WEB_PUSH_ENABLED=true
+./compose.sh meowgram up -d --wait
+```
+
+**Way back:** `false` and `up -d` again; the app hides the option.
 
 ## Gotchas
 

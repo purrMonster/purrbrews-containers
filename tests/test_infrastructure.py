@@ -1827,6 +1827,48 @@ class AppsNeedTheRelayBundle(unittest.TestCase):
             self.assertTrue((pub / 'bundle.crt').read_text().endswith('-----NEW CA-----\n'))
 
 
+class MeowgramWebPushKey(unittest.TestCase):
+    """meowGram 3.1's Web Push key is made once on the node, never in Git or chat."""
+
+    @unittest.skipUnless(AS_ROOT and shutil.which('openssl'), 'needs root (to hand the key to 10001) and openssl')
+    def test_the_key_is_made_once_for_the_server_and_never_printed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / 'bin'
+            fake.mkdir()
+            (fake / 'sudo').write_text('#!/bin/sh\nexec "$@"\n')
+            (fake / 'sudo').chmod(0o755)
+            env = dict(os.environ, PATH=f'{fake}{os.pathsep}{os.environ["PATH"]}')
+            run = lambda: subprocess.run(['bash', str(app('meowgram') / 'prepare.sh'), str(root / 'data')],
+                                         env=env, capture_output=True, text=True)
+            refused = run()   # no secrets directory yet: data-dirs makes it first
+            self.assertNotEqual(refused.returncode, 0)
+            secrets = root / 'data/meowgram/secrets'
+            secrets.mkdir(parents=True)
+            os.chown(secrets, 0, 4242)
+            made = run()
+            self.assertEqual(made.returncode, 0, made.stderr)
+            key = secrets / 'web-push-key.pem'
+            pem = key.read_text()
+            self.assertNotIn('PRIVATE KEY', made.stdout + made.stderr)
+            info = key.stat()
+            self.assertEqual((info.st_uid, info.st_gid, info.st_mode & 0o777), (10001, 4242, 0o440))
+            text = subprocess.run(['openssl', 'ec', '-in', str(key), '-noout', '-text'],
+                                  capture_output=True, text=True).stdout
+            self.assertIn('prime256v1', text)
+            self.assertEqual(run().returncode, 0)
+            self.assertEqual(key.read_text(), pem)   # a second start keeps the same key
+
+    def test_the_server_reads_the_key_prepare_makes_and_stays_off_by_default(self):
+        compose = (app('meowgram') / 'docker-compose.yml').read_text()
+        self.assertIn('web-push-key.pem', (app('meowgram') / 'prepare.sh').read_text())
+        self.assertIn('WEB_PUSH_KEY_FILE: /run/secrets/web-push-key.pem', compose)
+        self.assertIn('WEB_PUSH_ENABLED: ${MEOWGRAM_WEB_PUSH_ENABLED:-false}', compose)
+        self.assertIn('WEB_PUSH_SUBJECT: https://meow.${DOMAIN}', compose)
+        self.assertIn('MEOWGRAM_WEB_PUSH_ENABLED=false',
+                      (ROOT / 'nodes/percolator/local.env.example').read_text())
+
+
 class UpgradeGates(unittest.TestCase):
     """Images that migrate their data one way wait for the owner's go-ahead."""
 

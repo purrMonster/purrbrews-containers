@@ -60,6 +60,14 @@ services:
       NTFY_ENABLED: ${MEOWGRAM_NTFY_ENABLED:-false}
       NTFY_BASE_URL: https://ntfy.sh
       NTFY_TOPIC_KEY_FILE: /run/secrets/ntfy-topic-key
+      # 3.1 adds Web Push, for the web app and the iPhone Home Screen app.
+      # prepare.sh makes the key on this node the first time. Keep it false
+      # until the image is 3.1 (README, "3.1"); 3.0.x ignores all three.
+      # The subject is how Apple, Google or Mozilla can reach whoever runs it:
+      # the site itself, so no address goes in this repo.
+      WEB_PUSH_ENABLED: ${MEOWGRAM_WEB_PUSH_ENABLED:-false}
+      WEB_PUSH_KEY_FILE: /run/secrets/web-push-key.pem
+      WEB_PUSH_SUBJECT: https://meow.${DOMAIN}
     volumes:
       - ${DATA_DIR}/meowgram/secrets:/run/secrets:ro
     # The image's own check, spelled out. 127.0.0.1, not localhost: busybox
