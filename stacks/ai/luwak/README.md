@@ -75,7 +75,7 @@ In this order:
 2. **Forgejo** runs with the vault restored, and luwak has its own user there with a read token
    ([its README](../../apps/forgejo/README.md), restore step 5).
 3. **Generation is off in Open WebUI** (above).
-4. **Venice:** an API key for inference only, with a spending cap, and a model from this list. luwak checks the model itself too.
+4. **Venice:** an API key for inference only, with a spending cap, and a model from this list, or none from luwak 0.3.2 on, which has a default. luwak checks the model itself too.
 
    ```bash
    curl -s 'https://api.venice.ai/api/v1/models?type=text' | jq -r '.data[] | select(.model_spec.privacy == "private") | .id'
