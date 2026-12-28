@@ -2,4 +2,6 @@
 # The server runs as appuser (10001) and only reads secrets/; the ops user
 # drops the Firebase file in through the group (setgid keeps it on new files).
 meowgram/secrets 10001:PGID 2770
+# LLDAP's certificate, copied there by lldap/prepare.sh.
+lldap-tls 0:0 755
 meowgram/postgres 999:999 700

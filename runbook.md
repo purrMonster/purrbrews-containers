@@ -156,6 +156,33 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — meowGram bots and LDAPS for them, prepared and off
+
+**What.** tabbyTally can message its people through meowGram once three switches are set. LLDAP can listen on LDAPS
+(`lldap:6360`, `proxy` network only) with a certificate its new `prepare.sh` makes; meowGram's server has its `BOT_LDAP_*`
+settings; tabbyTally has a `secrets.conf` with two optional questions for its bot, and its worker now knows its own address
+(`WEB_URL`), so links in messages don't say localhost.
+**Why.** Owner, 2026-12-28: tabbyTally should message through meowGram when a payment needs an invoice or a note. meowGram's
+bots only accept a directory over verified `ldaps://`, and LLDAP had none.
+**What it does when merged and rolled out.** LLDAP and meowGram are recreated once, because their compose files changed: a few
+seconds without sign-in or chat. LDAPS and bots stay off. tabbyTally is held on grinder until its two questions are
+answered, so roll out a tabbyTally version change first if one is waiting.
+**What could affect sign-in.** Recreating LLDAP, now and when LDAPS is switched on. A bad certificate would keep LLDAP down,
+and with it every sign-in; `prepare.sh` refuses a pair that doesn't fit before the old container is touched. Authelia's
+template is unchanged: `service_accounts` already denies the new bots there.
+**Evidence.** On the Mac, these compose files with throwaway data, LLDAP v0.6.4 and meowGram 3.0.1: with everything off both
+start and plain LDAP works; with LDAPS on both ports answer; the bot's password gets 201, the same message again makes no
+second one, a wrong password 401, an account outside the group, the reader and a person 403. With LLDAP stopped the chat
+server still starts and bots get 503. With a wrong key `prepare.sh` stops, LLDAP itself doesn't start, and
+`LLDAP_LDAPS_ENABLED=false` brings it back. tabbyTally 0.6.0's own sending code got a message through this fleet's Traefik version over
+HTTPS, and `refused` with a wrong password. Tests: 195 passed, 9 skipped;
+as root 163 passed, 41 skipped.
+**Not checked.** Any node, and the way from grinder to `meow.${DOMAIN}`.
+**How to undo.** Both switches to `false` and `up -d` (meowGram README, "Bots"), or revert the merge commit.
+**Where we stopped / next step.** Owner merges, makes the group and the accounts `toyger` (tabbyTally's bot) and `chartreux`
+(meowGram's directory reader) in LLDAP, then follows the meowGram README, "Bots", and the tabbyTally README, "Messages".
+Names: the owner left the choice to Claude, 2026-12-28.
+
 ## 2026-12-28 — meowGram: Web Push settings ready for 3.1, off until then
 
 **What:** meowGram's stack gets the three Web Push settings (`WEB_PUSH_ENABLED`, `WEB_PUSH_KEY_FILE`, `WEB_PUSH_SUBJECT`) and a `prepare.sh` that makes the signing key on percolator the first time `compose.sh` starts the app (`/srv/data/meowgram/secrets/web-push-key.pem`, P-256, owner 10001, mode 440, in the backup). New `.env.local` switch `MEOWGRAM_WEB_PUSH_ENABLED`, default `false`. The README's "3.1" section has the steps.

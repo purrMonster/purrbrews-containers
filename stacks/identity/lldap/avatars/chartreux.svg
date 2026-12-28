@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- chartreux: meowGram's directory reader. A Chartreux (woolly blue-grey coat, full cheeks, copper
+       eyes, a faint smile) with a magnifying glass, because its one job is looking bots up in LLDAP. -->
+  <!-- background -->
+  <rect width="512" height="512" fill="#2f4858"/>
+  <circle cx="256" cy="256" r="236" fill="#3e6274"/>
+
+  <!-- body / shoulders -->
+  <ellipse cx="256" cy="500" rx="190" ry="130" fill="#74829a"/>
+  <ellipse cx="256" cy="476" rx="78" ry="56" fill="#93a0b2"/>
+
+  <!-- ears -->
+  <path d="M130 214 Q122 128 146 88 Q196 112 222 156 Z" fill="#7f8da0"/>
+  <path d="M382 214 Q390 128 366 88 Q316 112 290 156 Z" fill="#7f8da0"/>
+  <path d="M146 194 Q142 134 156 108 Q188 126 204 156 Z" fill="#d3a5a0"/>
+  <path d="M366 194 Q370 134 356 108 Q324 126 308 156 Z" fill="#d3a5a0"/>
+
+  <!-- head -->
+  <ellipse cx="152" cy="316" rx="50" ry="54" fill="#7f8da0"/><ellipse cx="360" cy="316" rx="50" ry="54" fill="#7f8da0"/>
+  <ellipse cx="256" cy="268" rx="146" ry="136" fill="#7f8da0"/>
+
+  <!-- the woolly coat: soft tufts on the brow -->
+  <g fill="#93a0b2" opacity="0.7">
+    <path d="M226 150 Q236 176 246 150 Z"/><path d="M246 146 Q256 178 266 146 Z"/><path d="M266 150 Q276 176 286 150 Z"/>
+  </g>
+
+  <!-- muzzle -->
+  <ellipse cx="230" cy="330" rx="42" ry="32" fill="#a3afbf"/>
+  <ellipse cx="282" cy="330" rx="42" ry="32" fill="#a3afbf"/>
+
+  <!-- eyes -->
+  <circle cx="198" cy="256" r="36" fill="#f4f1e8"/>
+  <circle cx="314" cy="256" r="36" fill="#f4f1e8"/>
+  <circle cx="198" cy="258" r="29" fill="#d08a34"/>
+  <circle cx="314" cy="258" r="29" fill="#d08a34"/>
+  <ellipse cx="198" cy="260" rx="10" ry="21" fill="#1d1d1f"/>
+  <ellipse cx="314" cy="260" rx="10" ry="21" fill="#1d1d1f"/>
+  <circle cx="208" cy="246" r="7" fill="#ffffff"/>
+  <circle cx="324" cy="246" r="7" fill="#ffffff"/>
+
+  <!-- nose and mouth -->
+  <path d="M243 308 L269 308 L256 323 Z" fill="#56616f"/>
+  <path d="M256 323 Q254 342 232 344" fill="none" stroke="#3f4955" stroke-width="5" stroke-linecap="round"/>
+  <path d="M256 323 Q258 342 280 344" fill="none" stroke="#3f4955" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- whiskers -->
+  <g stroke="#f8f9fa" stroke-width="3" stroke-linecap="round" opacity="0.9">
+    <path d="M190 330 L112 316"/><path d="M190 340 L108 342"/><path d="M192 350 L116 368"/>
+    <path d="M322 330 L400 316"/><path d="M322 340 L404 342"/><path d="M320 350 L396 368"/>
+  </g>
+
+  <!-- the prop: a magnifying glass -->
+  <g transform="translate(246 446) rotate(-38)">
+    <rect x="30" y="-8" width="80" height="16" rx="8" fill="#8a5a33"/>
+    <circle cx="0" cy="0" r="34" fill="#dcebf0"/>
+    <circle cx="0" cy="0" r="34" fill="none" stroke="#c8a24a" stroke-width="10"/>
+    <path d="M-18 -8 Q-10 -22 6 -20" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>

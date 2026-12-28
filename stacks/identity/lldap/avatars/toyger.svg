@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- toyger: tabbyTally's bot in meowGram. A Toyger (the tabby bred to look like a small tiger)
+       holding up a till receipt, because its one job is asking for bills and notes. -->
+  <!-- background -->
+  <rect width="512" height="512" fill="#2f4858"/>
+  <circle cx="256" cy="256" r="236" fill="#3e6274"/>
+
+  <!-- body / shoulders -->
+  <ellipse cx="256" cy="500" rx="190" ry="130" fill="#c97c34"/>
+  <ellipse cx="256" cy="476" rx="78" ry="56" fill="#f0d9b5"/>
+
+  <!-- ears -->
+  <path d="M130 214 Q122 128 146 88 Q196 112 222 156 Z" fill="#d98b3f"/>
+  <path d="M382 214 Q390 128 366 88 Q316 112 290 156 Z" fill="#d98b3f"/>
+  <path d="M146 194 Q142 134 156 108 Q188 126 204 156 Z" fill="#d3a5a0"/>
+  <path d="M366 194 Q370 134 356 108 Q324 126 308 156 Z" fill="#d3a5a0"/>
+
+  <!-- head -->
+  <ellipse cx="256" cy="268" rx="146" ry="136" fill="#d98b3f"/>
+
+  <!-- tiger stripes -->
+  <g fill="#4a2a17">
+    <path d="M248 134 L264 134 L260 196 L252 196 Z"/>
+    <path d="M214 138 L230 134 L240 186 L232 188 Z"/>
+    <path d="M298 138 L282 134 L272 186 L280 188 Z"/>
+    <path d="M112 246 Q138 244 156 258 Q136 258 111 262 Z"/>
+    <path d="M114 292 Q140 286 162 296 Q140 300 119 308 Z"/>
+    <path d="M400 246 Q374 244 356 258 Q376 258 401 262 Z"/>
+    <path d="M398 292 Q372 286 350 296 Q372 300 393 308 Z"/>
+    <path d="M84 446 Q120 440 140 466 Q112 460 76 468 Z"/>
+    <path d="M428 446 Q392 440 372 466 Q400 460 436 468 Z"/>
+  </g>
+
+  <!-- muzzle -->
+  <ellipse cx="230" cy="330" rx="42" ry="32" fill="#f6e6cb"/>
+  <ellipse cx="282" cy="330" rx="42" ry="32" fill="#f6e6cb"/>
+
+  <!-- eyes -->
+  <circle cx="198" cy="256" r="36" fill="#f4f1e8"/>
+  <circle cx="314" cy="256" r="36" fill="#f4f1e8"/>
+  <circle cx="198" cy="258" r="29" fill="#8fae4b"/>
+  <circle cx="314" cy="258" r="29" fill="#8fae4b"/>
+  <ellipse cx="198" cy="260" rx="10" ry="21" fill="#1d1d1f"/>
+  <ellipse cx="314" cy="260" rx="10" ry="21" fill="#1d1d1f"/>
+  <circle cx="208" cy="246" r="7" fill="#ffffff"/>
+  <circle cx="324" cy="246" r="7" fill="#ffffff"/>
+
+  <!-- nose and mouth -->
+  <path d="M243 308 L269 308 L256 323 Z" fill="#b5605a"/>
+  <path d="M256 323 Q254 342 232 344" fill="none" stroke="#5a3216" stroke-width="5" stroke-linecap="round"/>
+  <path d="M256 323 Q258 342 280 344" fill="none" stroke="#5a3216" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- whiskers -->
+  <g stroke="#f8f9fa" stroke-width="3" stroke-linecap="round" opacity="0.9">
+    <path d="M190 330 L112 316"/><path d="M190 340 L108 342"/><path d="M192 350 L116 368"/>
+    <path d="M322 330 L400 316"/><path d="M322 340 L404 342"/><path d="M320 350 L396 368"/>
+  </g>
+
+  <!-- the prop: a till receipt -->
+  <g transform="translate(256 448) rotate(6)">
+    <path d="M-40 -46 L40 -46 L40 50 L30 42 L20 50 L10 42 L0 50 L-10 42 L-20 50 L-30 42 L-40 50 Z" fill="#fbfaf5"/>
+    <g fill="#7c8a94">
+      <rect x="-28" y="-32" width="56" height="7" rx="3"/>
+      <rect x="-28" y="-14" width="32" height="6" rx="3"/><rect x="14" y="-14" width="14" height="6" rx="3"/>
+      <rect x="-28" y="0" width="26" height="6" rx="3"/><rect x="14" y="0" width="14" height="6" rx="3"/>
+    </g>
+    <rect x="-28" y="18" width="56" height="9" rx="3" fill="#d98b3f"/>
+  </g>
+</svg>

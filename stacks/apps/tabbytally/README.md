@@ -12,7 +12,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked (`--in
 | Data | `/srv/data/tabbytally`: `db` (PostgreSQL) and `keys` (made on first start) |
 | Sign-in | Its own usernames and passwords |
 | Memory | About 180 MB in all, measured empty |
-| Talks to | The mailboxes people connect, over IMAP. No AI model |
+| Talks to | The mailboxes people connect, over IMAP; meowGram, once its bot is set. No AI model |
 
 **Never add this host to the tunnel.** `tests/test_infrastructure.py` keeps it out.
 
@@ -43,6 +43,22 @@ balance and add the bills. Without a typed balance the briefing has no balance l
 
 It opens `/api/briefing` and nothing else. In luwak's settings the address is `http://tabbytally:8790`: both are on this
 node, and the `https` address doesn't work from a container here, because the firewall only lets the LAN reach Traefik.
+
+## Messages
+
+tabbyTally can say in meowGram that payments need a bill or a note, or that a limit is passed. The message goes to the
+lounge, where the household reads it: a name, a count and a link, never a shop or an amount. Needs meowGram's bots on
+(`stacks/apps/meowgram/README.md`, "Bots"). Then, in `/opt/purrbrews/nodes/grinder`:
+
+```bash
+./setup-secrets.sh                        # asks for the bot's name and password
+./compose.sh tabbytally up -d --wait
+```
+
+Each person switches the messages on under Settings, Reminders. They come between 8:00 and 23:00.
+
+A question answered blank counts as answered. To be asked again, delete both `TABBYTALLY_MEOWGRAM_` lines from this folder's
+`secrets.env.local` and run the same two commands. Answering blank then is also how to switch the messages off for everyone.
 
 ## Is it working?
 

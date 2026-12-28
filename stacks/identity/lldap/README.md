@@ -71,6 +71,8 @@ it that way). A person in a bot group is denied everywhere too, so keep people o
 | `siamese` | pourOver calling LiteLLM | `service_accounts`, `llm_api_group` | `llm.${DOMAIN}` | one account per caller |
 | `korat` | Authelia's own directory login (password resets) | `service_accounts`, `lldap_password_manager` | LDAP only, no Authelia page | arrives with the security-review fix; until then Authelia binds as `admin` |
 | `luwak` | luwak, the assistant | `service_accounts` | no Authelia page | luwak's Home Assistant, ntfy, Forgejo and Vikunja access are tokens in those apps |
+| `chartreux` | meowGram looking its bots up | `service_accounts`, `lldap_strict_readonly` | LDAPS reads, no Authelia page | its password is a file on percolator (meowGram README, "Bots") |
+| `toyger` | tabbyTally's messages in meowGram | `service_accounts`, `meowgram_bot_accounts` | meowGram's message API, no Authelia page | |
 | `abyssinian` | to confirm (owner) | `service_accounts`, plus its job's group | that group's host only | also a Home Assistant user of the same name |
 
 Not in LLDAP, and not touched by these rules: Forgejo's `kneader` (meowmery, write on the
@@ -82,6 +84,10 @@ cat-breed name the owner picks; a long random password), add it to `service_acco
 (below), and add its row here. A job with no group yet needs one, an allow rule for its host
 above the bots' deny in Authelia's template, its group in that deny's list, and the test's
 `BOT_HOSTS`.
+
+**meowGram's bots** sign in to meowGram itself, which asks LLDAP over LDAPS; no Authelia page is involved, so their group
+`meowgram_bot_accounts` has no host in Authelia's template, and `service_accounts` is what denies them there. How to set
+them up: `stacks/apps/meowgram/README.md`, "Bots".
 
 ## Avatars
 
@@ -105,6 +111,16 @@ and upload the JPEG on the user's page in the LLDAP UI.
 |---|---|---|---|
 | `scottishfold` | Scottish Fold | reading glasses, open book | Radicale's LDAP reader (`lldap_strict_readonly`) |
 | `korat` | Korat | a brass key | Authelia's LDAP bind account (`lldap_password_manager`) |
+| `chartreux` | Chartreux | a magnifying glass | meowGram's directory reader (`lldap_strict_readonly`) |
+| `toyger` | Toyger | a till receipt | tabbyTally's bot in meowGram (`meowgram_bot_accounts`) |
+
+## LDAPS
+
+Off by default (`LLDAP_LDAPS_ENABLED` in percolator's `.env.local`), and only for meowGram's bots. It listens on `lldap:6360`
+on the `proxy` network and isn't published. Plain LDAP on 3890 stays for Authelia and Radicale. `prepare.sh` makes a
+self-signed certificate for the name `lldap` on the first `up` (ten years) and puts the public half in
+`/srv/data/lldap-tls` for meowGram. If LLDAP doesn't start after a change to it, set `LLDAP_LDAPS_ENABLED=false` and run
+`./compose.sh lldap up -d`: the certificate isn't read then.
 
 ## Gotchas
 
