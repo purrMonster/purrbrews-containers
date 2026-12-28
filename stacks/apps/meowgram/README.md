@@ -186,7 +186,8 @@ pair first and stops while the old container still runs. Do it when nobody needs
 1. In LLDAP (`https://lldap.${DOMAIN}`), a long password each (`openssl rand -hex 24`), their avatars from
    `stacks/identity/lldap/avatars/`:
    - the group `meowgram_bot_accounts`;
-   - `chartreux`, meowGram's directory reader: `service_accounts` and `lldap_strict_readonly`;
+   - `chartreux`, meowGram's directory reader: `service_accounts` and `lldap_strict_readonly`. Without
+     `lldap_strict_readonly` LLDAP shows chartreux only itself, and every bot gets `401`;
    - `toyger`, tabbyTally's bot: `service_accounts` and `meowgram_bot_accounts`;
    - `bengal`, pourOver's bot: `service_accounts` and `meowgram_bot_accounts`.
 2. On percolator, the reader's password (asked for, not shown), before anything is switched on:
@@ -198,11 +199,21 @@ pair first and stops while the old container still runs. Do it when nobody needs
 
    ```bash
    ./render-configs.sh
-   ./compose.sh lldap up -d --wait
+   ./compose.sh lldap up -d --wait --force-recreate
+   ```
+
+   `--force-recreate` because a plain `up` has left the old container running with LDAPS off (2026-12-28).
+   Check that the running container has it, `=true`, and that LLDAP says it listens on 6360:
+
+   ```bash
+   sudo docker inspect lldap --format '{{range .Config.Env}}{{println .}}{{end}}' | grep LDAPS_OPTIONS__ENABLED
+   sudo docker logs lldap 2>&1 | grep -i ldaps | tail -3
    ```
 
    Sign in to any app in a private window before going on.
-4. Bots. In `.env.local`: `MEOWGRAM_BOTS_ENABLED=true`. Then `./render-configs.sh` and `./compose.sh meowgram up -d --wait`.
+4. Bots. In `.env.local`: `MEOWGRAM_BOTS_ENABLED=true`. Then `./render-configs.sh` and
+   `./compose.sh meowgram up -d --wait --force-recreate`. Check: `sudo docker inspect meowgram-server --format
+   '{{range .Config.Env}}{{println .}}{{end}}' | grep BOT_BASIC_AUTH_ENABLED` says `=true`.
 5. Check, with the bot's password when curl asks: `200`. With a wrong one: `401`.
 
    ```bash
@@ -210,6 +221,31 @@ pair first and stops while the old container still runs. Do it when nobody needs
    ```
 
    The same for `bengal`. A good request also makes the bot known to meowGram, so it shows in the member picker.
+
+   **Not 200?** These only read. meowGram's line says why (`cause` from meowGram 3.2.1; its README, "How bots
+   sign in", has the table):
+
+   ```bash
+   sudo docker logs --since 10m meowgram-server 2>&1 | grep 'bot authentication' | tail -3
+   sudo docker logs --since 10m lldap 2>&1 | grep -c 'Unprivileged search'
+   ```
+
+   - `401`, `invalid_credentials`, and the second line above 0 (or `cause=user_not_visible`): chartreux isn't in
+     `lldap_strict_readonly`, so it can't see the bots. Add it in LLDAP's UI; nothing needs a restart, as each
+     request asks LLDAP afresh.
+   - `cause=password_rejected`: the bot's password isn't the one you typed. Reset it in LLDAP and try again.
+   - `403`, `group_required`: the bot isn't in `meowgram_bot_accounts`, spelled exactly so.
+   - `503`, `directory_unavailable` (or `cause=reader_rejected`): LDAPS is off (step 3's check), or chartreux's
+     password isn't the one in step 2's file. Write the file again from what LLDAP has.
+
+   To see LLDAP's answer yourself, as chartreux, over the plain port Authelia uses (it prints the bot's entry when
+   chartreux may read it, and nothing when it may not):
+
+   ```bash
+   sudo docker run --rm --network proxy -v /srv/data/meowgram/secrets/lldap-reader-password:/pw:ro alpine sh -c \
+     "apk add -q openldap-clients && ldapsearch -LLL -x -H ldap://lldap:3890 -D uid=chartreux,ou=people,$(sed -n 's/^LDAP_BASE_DN=//p' .env.local) \
+      -y /pw -b ou=people,$(sed -n 's/^LDAP_BASE_DN=//p' .env.local) '(uid=toyger)' uid memberOf"
+   ```
 6. pourOver (on grinder, `automation/pourover/README.md`, step 4, pourOver 0.1.3 or newer): start a group in meowGram with
    whoever wants pourOver there and `bengal`, write `@pourover what's due today`, and the answer comes back in that group.
    Done when that works and the sync above for that group, with `&channel_id=<its id>` added, answers `403` as `toyger`,

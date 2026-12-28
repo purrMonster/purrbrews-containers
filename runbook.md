@@ -156,6 +156,27 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — meowGram bots: recreate on the switch, and what a 401 means
+
+**What.** `stacks/apps/meowgram/README.md`, "Bots": steps 3 and 4 use `up -d --wait --force-recreate` and
+check the running container's setting; step 1 says why chartreux needs `lldap_strict_readonly`; step 5 has
+read-only checks for a refused bot (meowGram's log line, LLDAP's `Unprivileged search` count, an `ldapsearch`
+as chartreux) with what each answer means. Docs only.
+**Why.** The first bot rollout on percolator (owner's output, 2026-12-28 evening): after step 3 LLDAP still
+ran with `LLDAP_LDAPS_OPTIONS__ENABLED=false` though `compose config` said true, until `--force-recreate`.
+Then every bot got `401 invalid_credentials`, also after a password reset and with the group renamed to
+`meowgram_bot_accounts`. In meowGram's code that answer covers only a uid the reader can't find and a
+password LLDAP refuses (a missing group is 403); LLDAP shows a reader outside `lldap_strict_readonly` only its
+own entry (lldap `crates/access-control`, `get_user_restricted_lister_handler`, which logs `Unprivileged
+search, limiting results`). So chartreux's groups are the first suspect. meowGram PR 83 (3.2.1) adds the
+cause to its log line.
+**Evidence.** Code read: meowGram `server/internal/botauth/directory.go` at v3.2.0 and lldap's main branch.
+**Not checked.** Any node: chartreux's groups and the checks above are the owner's to run. Why a plain `up`
+didn't recreate LLDAP is not known (no output of that run); `--force-recreate` sidesteps it.
+**How to undo.** Revert the commit.
+**Where we stopped / next step.** Owner runs step 5's checks; if chartreux lacks `lldap_strict_readonly`, adds
+it and runs the curl again.
+
 ## 2026-12-28 — meowGram 3.2.0 and tabbyTally 0.9.0: reminders in a private chat
 
 **What.** `meowgram-server` and `meowgram-web` move from 3.1.0 to 3.2.0, and tabbyTally from 0.8.0 to 0.9.0, by the digests on GHCR for
