@@ -100,7 +100,7 @@ with the owner its `data-dirs` file names.
 | `/srv/data/meowmery` | the capture queue, kept originals, speech models | **yes**, without the models (queue as a dump) |
 | `/srv/data/tabbytally` | the ledger, saved bank emails, its keys | **yes** (database as a dump) |
 | `/srv/data/postgres-vector` | embeddings | no; derived, can be rebuilt |
-| `/srv/data/luwak` | copies of the public repos (and of the vault, with private notes on), their search index | no; made again |
+| `/srv/data/luwak` | copies of the public repos (and of the vault, with private notes on), their search index, and settings of added people | only `people/`; the rest is made again |
 | `/srv/data/openwebui` | chats, settings | yes |
 | `/srv/data/mail-relay/tls-public` | the copied relay CA and the bundle built from it | no; copy again |
 | `/srv/data/traefik/acme` | certificates | no |

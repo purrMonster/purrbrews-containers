@@ -10,12 +10,12 @@
 # model, never by Claude, and that half is off while LUWAK_VENICE_KEY is blank (before luwak 0.3.2, LUWAK_VENICE_MODEL too).
 # They stay blank until chat.${DOMAIN} asks for a second factor (owner; ./README.md).
 #
-# Ways in: Open WebUI over the proxy network, with LUWAK_API_KEY and the owner's address in a
-# header. The published port is for Gatus on sieve, Home Assistant on cellar, purrCafe on percolator (`./firewall`) and a
+# Ways in: Open WebUI over the proxy network, with LUWAK_API_KEY and who is asking in
+# headers. The published port is for Gatus on sieve, Home Assistant on cellar, purrCafe on percolator (`./firewall`) and a
 # curl on this node.
 services:
   luwak:
-    image: ghcr.io/purrmonster/luwak:0.3.1@sha256:0b4f93a0932dc0e19c2af54961785a6bd92ef069e95faf28dfb7c1d812369dfe
+    image: ghcr.io/purrmonster/luwak:0.4.0@sha256:02f955df62a4f4a25b4d8b2e2a755231a9231f97867476100787688e69b4023b
     container_name: luwak
     restart: unless-stopped
     read_only: true
@@ -32,6 +32,8 @@ services:
       TZ: ${TZ}
       LUWAK_API_KEY: ${LUWAK_API_KEY}
       LUWAK_OWNERS: ${LUWAK_OWNERS}
+      # Only this LLDAP group controls the house, the owner included. Needs the groups header (./README.md). From luwak 0.4.0.
+      LUWAK_HOUSE_GROUP: ${LLDAP_HOUSEHOLD_GROUP}
       LUWAK_SOURCES: /config/sources.yaml
       # Without the embedding worker luwak still searches, by words only.
       LUWAK_EMBED_URL: http://embedding-worker:8000
