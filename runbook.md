@@ -156,17 +156,26 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
-## 2026-12-28 — luwak reads every folder of the vault, and can use the web
+## 2026-12-28 — tabbyTally: sign in with Authelia, passwords stay
 
-**What.** `journal/` is no longer left out of luwak's private half (`stacks/ai/luwak/config/sources.yaml`). Compose passes `LUWAK_WEB` and
-`LUWAK_WEB_DAILY`, which luwak 0.3.2 reads; 0.3.1 ignores them.
-**Why.** The owner asked luwak what they had accomplished and got nothing, then said to have it read all folders and all notes
-(2026-12-28). From 0.3.2 the Venice half also reads notes marked `private: true`; that is in luwak, not here.
-**Evidence.** `python -m pytest tests`. luwak's side is luwak PR 14.
-**Not checked.** grinder.
-**How to undo.** Put `"journal/*"` back in `exclude`; luwak forgets the folder at the next read.
-**Where we stopped / next step.** The owner merges this and luwak PR 14 and tags `v0.3.2`; the pin follows. Then on grinder: update, and
-empty `LUWAK_VENICE_MODEL` to get luwak's new default model.
+**What.** Authelia gets a client `tabbytally` (policy `household`, PKCE). Its secret is made on percolator and carried to grinder by
+`update-fleet.sh`, as for Paperless. tabbyTally offers "Sign in with Authelia" next to its own passwords. The image doesn't change.
+**Why.** Owner, 2026-12-28: "have tabbytally use authelia." meowGram's private chats name a person by Authelia's id, which tabbyTally only
+has for somebody who signed in through Authelia.
+**What it does when rolled out.** Authelia is recreated once, so nobody can sign in for some seconds. tabbyTally starts with passwords only
+until the secret has arrived, then is restarted with it. Nobody gets a new account: each person is connected by a command (tabbyTally README,
+"Signing in"), and the username has to be the same in both.
+**Evidence.** On the Mac, these files with throwaway data, Authelia 4.39.28, LLDAP and tabbyTally 0.8.0: without the secret the app starts and
+the password works; with it, somebody not yet connected is turned away; once connected, the first sign-in opened the same account with its
+entries, and the password still worked; `--off` undid it. tabbyTally and meowGram's client got the same id for the person. One factor there.
+Fleet tests: 195 passed, 9 skipped; as root 163 passed, 41 skipped.
+**Not checked.** The nodes, the carrying of this secret between them, and two-factor.
+**How to undo.** Revert the merge commit and run the same update again. Everybody's password works throughout. Quicker, for tabbyTally only and until
+the next update carries the secret again: empty `TABBYTALLY_OIDC_CLIENT_SECRET` in its `secrets.env.local` on grinder, then
+`./compose.sh tabbytally up -d --wait`. Not `--back --node grinder` followed by an `up`: after earlier `--only` runs, `--back` goes to the commit
+before the first of them, and the `up` would then start an older tabbyTally on the newer database.
+**Where we stopped / next step.** Owner merges, updates authelia and tabbytally in one run (the secret needs both nodes), connects each person.
+Then meowGram 3.2.0 and tabbyTally 0.9.0, as a change of their own.
 
 ## 2026-12-28 — pourOver's bot in meowGram (issue 76 in meowGram), on top of the bots entry below
 
