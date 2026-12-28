@@ -1580,6 +1580,17 @@ class FileAndDAVReplacement(unittest.TestCase):
         password_only = {r.get('domain') for r in rules if r['policy'] == 'one_factor'}
         self.assertEqual(password_only, {'opencloud.${DOMAIN}', 'llm.${DOMAIN}', 'gatus-api.${DOMAIN}', 'cafe.${DOMAIN}'})
 
+    @unittest.skipUnless(yaml, 'needs PyYAML')
+    def test_only_meowgram_keeps_people_signed_in_for_a_year(self):
+        # Issue 203 (owner, 2026-12-27): meowGram signed people out after Authelia's default
+        # 90-minute refresh token. It gets its own lifespan; every other client keeps the defaults.
+        oidc = yaml.safe_load((app('authelia') / 'config/configuration.yml.template').read_text())['identity_providers']['oidc']
+        lifespans = oidc['lifespans']
+        self.assertEqual(set(lifespans), {'custom'}, 'the global defaults stay as Authelia ships them')
+        self.assertEqual(lifespans['custom'], {'meowgram': {'access_token': '1h', 'refresh_token': '1y'}})
+        using = {c['client_id']: c['lifespan'] for c in oidc['clients'] if 'lifespan' in c}
+        self.assertEqual(using, {'meowgram': 'meowgram'})
+
     def test_raw_http_health_checks_speak_http_1_1(self):
         # Chrome's DevTools server rejects HTTP/1.0, so a raw 1.0 probe marks a
         # working browser unhealthy and blocks everything that depends on it.

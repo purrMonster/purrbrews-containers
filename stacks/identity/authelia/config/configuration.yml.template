@@ -228,6 +228,17 @@ identity_providers:
             subject: *bot_groups
           - policy: ${AUTH_POLICY}
             subject: ['group:${LLDAP_ADMIN_GROUP}']
+    # Token lifespans: Authelia's defaults (1 h access, 90 min refresh) for
+    # every client, except meowGram, which people leave closed for days and
+    # which signed them out after 90 minutes. Its refresh token lasts a year;
+    # each refresh hands out a new one and retires the old (owner, 2026-12-27:
+    # chosen over tokens that never expire, since meowGram is reachable from
+    # the internet through the tunnel). The access token stays at 1 h.
+    lifespans:
+      custom:
+        meowgram:
+          access_token: '1h'
+          refresh_token: '1y'
     # meowGram's backend checks the access token itself (a JWT, see its
     # client below), so the name it shows people has to be in that token.
     claims_policies:
@@ -492,6 +503,8 @@ identity_providers:
         # be a signed JWT, not the opaque token the other clients get.
         access_token_signed_response_alg: 'RS256'
         claims_policy: 'meowgram'
+        # 1 h access, 1 year refresh (lifespans, above).
+        lifespan: 'meowgram'
         # RFC 9068 tokens need an `aud`. Granted without the app asking for it,
         # so the backend can (and should) refuse tokens meant for anything else.
         audience: ['https://meow.${DOMAIN}']
