@@ -156,6 +156,22 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-28 — meowGram pinned to 3.1.0 (Web Push, year-long web sign-in)
+
+**What:** `meowgram-server` and `meowgram-web` move from 3.0.1 to 3.1.0, pinned by digest (server `sha256:4ff47110…`, web `sha256:7a8c066d…`, read from GHCR for tag 3.1.0 after release run 52269414057 pushed them). Tag `v3.1.0` is at meowGram `447c4cb`.
+
+**Why:** 3.1.0 is meowGram PRs 77 and 78: web windows take turns refreshing the sign-in, so the year-long refresh token from PR 222 holds; and Web Push, whose settings came in PR 227 and stay off.
+
+**Evidence:** both digests read from the registry for tag 3.1.0; `python3 -m pytest tests`: 158 passed, 45 skipped (as root). meowGram's own CI, including the 2.0.0 return drill from schema 11, passed on PR 77 and the release run's verify job.
+
+**Before the rollout:** the update script dumps meowGram first, as for any image change. 3.1.0 moves the schema from 10 to 11 (one new table); `return_to_2.0.0.sql` still works from 11.
+
+**Undo:** 3.0.1 won't start on schema 11 (it knows no migration 11), so going back means restoring the dump the update script took, then `--back` (docs/image-upgrades.md has the shape, as for Immich).
+
+**Not checked:** a run on percolator; Web Push on a real iPhone; the shared refresh in Safari.
+
+**Where we stopped / next step:** merge, roll out with the Mac script, then `MEOWGRAM_WEB_PUSH_ENABLED=true` and `./compose.sh meowgram up -d --wait` on percolator.
+
 ## 2026-12-28 — tabbyTally 0.6.1: payments get sorted again
 
 **What.** The pin moves from 0.6.0 to 0.6.1, the digest the release run published and tested.
