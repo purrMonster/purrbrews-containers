@@ -156,6 +156,24 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-29 — meowGram 0.3.3: the new look, and version numbers that restart
+
+**What.** `meowgram-server` and `meowgram-web` move from 3.2.0 to 0.3.3, by the digests on GHCR for that tag. Nothing else in the stack changes,
+and there are no new settings.
+**The number.** 0.3.3 is newer than 3.2.0. meowGram's versions restarted at 0.x (owner, 2026-12-29): 3.2.0 is now 0.3.2, 3.1.0 is 0.3.1, and
+so on (meowGram runbook §20). Entries below use the first numbers. Dependabot reads 3.2.0 as newer: until the old image names are gone from
+GHCR, don't merge a PR of its that moves meowGram back to 3.x.
+**Why.** Owner, 2026-12-29: "prepare the release". It holds the redesign, a fix for iPhone taps that landed too low, and the reason in the log
+when a bot is refused.
+**What it does when rolled out.** Chat is away for some seconds. The update script dumps the database first; the schema stays at 12. An iPhone
+that already has the app on its Home Screen keeps a white clock until the app is removed and added again, which likely means signing in and
+turning on alerts once more.
+**Evidence.** Both digests read from the registry for tag 0.3.3, for amd64 and arm64. meowGram's tests passed in release run 52512360356.
+Fleet tests, as root in a cloud container: 158 passed, 45 skipped, 1 failed (`test_repo_node_folders_hosts_as_root`, which fails there without this change too).
+**Not checked.** The images were not started with this compose file. percolator, and a real iPhone.
+**How to undo.** Pin 3.2.0 again by its digest and update; the schema is the same.
+**Where we stopped / next step.** Owner merges and updates percolator.
+
 ## 2026-12-29 — tabbyTally 0.10.0: corrections, a saved list, statements and more emails
 
 **What.** tabbyTally from 0.9.0 to 0.10.0, by the digest on GHCR for that tag. Nothing else in the stack changes, and there are no new settings.

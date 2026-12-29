@@ -14,10 +14,10 @@
 # backend checks every request's JWT against Authelia's /jwks.json.
 # Nothing is published: Traefik is the only way in (meowGram's AGENTS.md), and
 # Postgres sits on this project's private network only.
-# Image tags checked 2026-12-28.
+# Image tags checked 2026-12-29. 0.3.3 is newer than 3.2.0: the numbers restarted (runbook, 2026-12-29).
 services:
   server:
-    image: ghcr.io/purrmonster/meowgram-server:3.2.0@sha256:385a6d2ff8b49bcc94a853305081a32e460d948c92908dacddfa72fa2ee561c6
+    image: ghcr.io/purrmonster/meowgram-server:0.3.3@sha256:22d30c197e83f4d9543198a7b69af4731d36661cafd57bf18d359112da04f6d6
     container_name: meowgram-server
     restart: unless-stopped
     depends_on:
@@ -104,7 +104,7 @@ services:
       - traefik.docker.network=proxy
 
   web:
-    image: ghcr.io/purrmonster/meowgram-web:3.2.0@sha256:5741b3869e6b95ac060d8e52b5afcaa1ebaa768b98c30d3dfd6b19efadcc1b78
+    image: ghcr.io/purrmonster/meowgram-web:0.3.3@sha256:99439ac749d8db4376999e169941f3dada11851d51ec2612bba9c69cd57ee337
     container_name: meowgram-web
     restart: unless-stopped
     depends_on:
