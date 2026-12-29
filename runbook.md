@@ -156,6 +156,19 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-29 — tabbyTally 0.10.0: corrections, a saved list, statements and more emails
+
+**What.** tabbyTally from 0.9.0 to 0.10.0, by the digest on GHCR for that tag. Nothing else in the stack changes, and there are no new settings.
+**Why.** Owner, 2026-12-29: "a single release 0.10.0". What it holds is in tabbyTally's changelog.
+**What it does when rolled out.** The update script dumps the database first and keeps the copy. Migration 012 runs, and 0.9.0 can't start on
+that database afterwards. In the first minutes the app reads emails again that older versions left out or couldn't read, so payments appear.
+**Evidence.** On the Mac, this stack's compose file with throwaway data and the published images: 0.9.0 with made-up emails, then 0.10.0 on the same
+database, with every service healthy inside its memory limit. 0.9.0 refused the new database. The commands in the README's "The way back" then brought
+0.9.0 back with the same payments. Fleet tests: 195 passed, 9 skipped; as root 163 passed, 41 skipped.
+**Not checked.** grinder, and the real database.
+**How to undo.** tabbyTally README, "The way back". `--back` doesn't do it.
+**Where we stopped / next step.** Owner merges, then `update-fleet.sh --apply --node grinder --only tabbytally`, outside 01:00 to 05:00.
+
 ## 2026-12-28 — meowGram 3.2.0 and tabbyTally 0.9.0: reminders in a private chat
 
 **What.** `meowgram-server` and `meowgram-web` move from 3.1.0 to 3.2.0, and tabbyTally from 0.8.0 to 0.9.0, by the digests on GHCR for

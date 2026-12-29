@@ -110,29 +110,35 @@ sudo cat /srv/dumps/grinder/tabbytally/tabbytally.pgdump | sudo docker exec -i t
 
 ## Updating
 
-An older image doesn't start on a newer database, so keep a copy from just before. The nightly dump is overwritten every
-night, so it goes elsewhere. In `/opt/purrbrews/nodes/grinder`, before taking the new commit:
-
-```bash
-./compose.sh tabbytally stop web worker reader
-sudo ./backup.sh dump
-sudo cp /srv/dumps/grinder/tabbytally/tabbytally.pgdump /root/tabbytally-before-update.pgdump
-```
-
-Then, on the reviewed commit, `./compose.sh tabbytally up -d --wait`.
+`scripts/update-fleet.sh --apply --node grinder --only tabbytally`, from the Mac. An older image doesn't start on a newer
+database, so the script takes a dump first and keeps it on grinder in `/root/purrbrews-update/<time>/tabbytally/`; without a
+fresh dump it changes nothing. It prints that folder. (The nightly dump is overwritten every night.)
 
 ## The way back
 
-To undo an update, go back to the commit before it, then put that copy into a new, empty database. What was recorded since
-the copy is lost; the emails are read again.
+`update-fleet.sh --back` leaves this app alone, because its database has changed. By hand, as `barista` on grinder: go to the
+commit before the update, then put the copy into a new, empty database. What was recorded since the copy is lost; the emails
+are read again. The first command shows the copies; put the right folder in `COPY`.
 
 ```bash
+sudo ls /root/purrbrews-update
+COPY=/root/purrbrews-update/<time>/tabbytally/tabbytally.pgdump
+sudo ls -l "$COPY"
+```
+
+Only if that shows the file:
+
+```bash
+cd /opt/purrbrews/nodes/grinder
 ./compose.sh tabbytally stop web worker reader
+git -C /opt/purrbrews checkout --detach <commit before the update>
 sudo docker exec tabbytally-postgres dropdb -U postgres --force tabbytally
 sudo docker exec tabbytally-postgres createdb -U postgres tabbytally
-sudo cat /root/tabbytally-before-update.pgdump | sudo docker exec -i tabbytally-postgres pg_restore -U postgres -d tabbytally --exit-on-error
+sudo cat "$COPY" | sudo docker exec -i tabbytally-postgres pg_restore -U postgres -d tabbytally --exit-on-error
 ./compose.sh tabbytally up -d --wait
 ```
+
+Then revert the pull request that moved the pin, or the next update brings the new version again.
 
 To remove the app, `./compose.sh tabbytally down` before going back to a commit without it.
 
