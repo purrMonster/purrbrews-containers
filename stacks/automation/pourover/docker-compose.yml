@@ -10,9 +10,12 @@
 #
 # Optional on grinder (fleet.json): `fleet.py deploy grinder` leaves it out until it is asked for.
 #
-# Ways in: none from people. pourOver reaches out (meowGram, Vikunja, LiteLLM, ntfy); its only
-# port is for Gatus on sieve (`./firewall`) and for a curl on this node. /inbound on that port
-# needs POUROVER_INBOUND_TOKEN as well.
+# Ways in:
+#   the pages  pourover.${DOMAIN}, LAN and tailnet only: Authelia, then the people in users.yaml
+#   the port   for Gatus on sieve (`./firewall`) and a curl on this node; /inbound needs
+#              POUROVER_INBOUND_TOKEN as well
+# X-Pourover-Web-Token tells pourOver that a login name came through Traefik. Without it any
+# container on this network could send Remote-User. Never publish the pages another way.
 #
 # Every setting is spelled out under environment (the fleet's pattern); the values come from
 # secrets.conf (generated or asked for by ./setup-secrets.sh) and fleet.env. Who is who
@@ -20,7 +23,7 @@
 # from config/users.yaml.template, so no person's name is ever in this repo.
 services:
   pourover:
-    image: ghcr.io/purrmonster/pourover:0.1.3@sha256:85d58678d79de755de073b087f9564d399e859b9b64a1733c2f28c518f26d704
+    image: ghcr.io/purrmonster/pourover:0.1.4@sha256:ca887165d7c3e6d71d4d8d255bce54c3cae62806c4a663ea51bd8ddf9c017b15
     container_name: pourover
     restart: unless-stopped
     read_only: true
@@ -45,6 +48,8 @@ services:
       POUROVER_USERS_FILE: /config/users.yaml
       POUROVER_INBOUND_TOKEN: ${POUROVER_INBOUND_TOKEN}
       POUROVER_QUEUE_EXPIRY_HOURS: ${POUROVER_QUEUE_EXPIRY_HOURS}
+      # The web pages. Blank = no pages (404).
+      POUROVER_WEB_TOKEN: ${POUROVER_WEB_TOKEN}
       # Vikunja on percolator, by its hostname (Pi-hole answers with percolator's address).
       # Its route has no Authelia in front: API tokens sign in themselves.
       VIKUNJA_URL: https://vikunja.${DOMAIN}
@@ -75,6 +80,14 @@ services:
       # Backed up with a sqlite line, never as a file (see ./backup).
       - ${DATA_DIR:?}/pourover:/data
       - ./config/users.yaml:/config/users.yaml:ro
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.pourover.rule=Host(`pourover.${DOMAIN}`)
+      - traefik.http.routers.pourover.entrypoints=websecure
+      - traefik.http.routers.pourover.tls.certresolver=cloudflare
+      - traefik.http.routers.pourover.middlewares=authelia-forwardauth@file,pourover-key
+      - traefik.http.middlewares.pourover-key.headers.customrequestheaders.X-Pourover-Web-Token=${POUROVER_WEB_TOKEN}
+      - traefik.http.services.pourover.loadbalancer.server.port=8000
 
 networks:
   default:

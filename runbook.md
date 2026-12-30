@@ -169,6 +169,40 @@ the image. The pages were checked with made-up data in Chromium.
 **Not checked.** The image was not started with this compose file. percolator, real connections, a real phone, Safari.
 **How to undo.** Pin 1.2.0 again by its digest (`sha256:bedf51e06dbba2632b472fcdb18ffcc76f76a8693c0a8dc9536656cc43f49259`) and update.
 **Where we stopped / next step.** Owner merges and updates percolator.
+## 2026-12-30 — pourOver's pages at `pourover.${DOMAIN}`, behind Authelia
+
+**What.** pourOver goes from 0.1.3 to 0.1.4, which has web pages: who has what today, and adding or ticking a task. grinder's Traefik gets a
+route for them (`authelia-forwardauth@file`, then a header with the new `POUROVER_WEB_TOKEN`, made by `setup-secrets.sh`). Gatus also checks
+that the page asks for a login. The tunnel's notes and test keep the name off the internet. purrCafe gets a "Today's tasks" shortcut
+(optional, its own commit). No Authelia or firewall rule changes.
+**Why.** Owner, 2026-12-30, through the pourOver project, which wrote the change. Port 8790 still answers 401 without a login: pourOver
+believes `Remote-User` only next to the token, so no other container on `proxy` can pretend to be someone. LAN and tailnet only, because the
+pages show both people's tasks.
+**Evidence.** The digest read from GHCR for `0.1.4` is the pinned one. The DNS generator gives `pourover.` grinder's address. Fleet tests, as
+root in a cloud container: 158 passed, 49 skipped, 1 failed (`test_repo_node_folders_hosts_as_root`, which fails there without this change too). The pourOver project tried the route in a sandbox with
+the fleet's versions of Traefik, Authelia and Vikunja.
+**Not checked.** Any node, the published image itself, real certificates, LLDAP, a real phone.
+
+**Rollout (owner, from the Mac).**
+
+1. **Is pourOver up on grinder?** `ssh -t barista@192.168.1.14 "sudo docker ps -a --filter name=pourover"`. The notes say it was never
+   started (`PROJECT.md`, 24 December; the dry run of 26 December, e26b9a1), and nothing later records a start. PR 232's text says
+   "grinder runs pourOver 0.1.2", without evidence. `update-fleet.sh` never starts an app that isn't running. If it isn't up, merge, then:
+   `update-fleet.sh --apply --node grinder` (brings grinder to the commit), and the first start in pourOver's README (accounts, Vikunja
+   tokens, `./setup-secrets.sh`, `./firewall.sh`, `./compose.sh pourover up -d --wait`).
+2. `update-fleet.sh --apply`. It updates pourOver if it runs, purrCafe on percolator, and Gatus and cloudflared on sieve. cloudflared is
+   recreated for a comment in its template, so the tunnel is away for some seconds.
+3. **Pi-hole, by hand.** `update-fleet.sh` doesn't recreate it for a new name: it only touches an app whose own files, image or settings
+   changed. On sieve its settings step does write the new record into `.env.local`, but Pi-hole reads that only when recreated. On sieve, in
+   `/opt/purrbrews/nodes/sieve`: `./render-configs.sh && ./compose.sh pihole up -d`. DNS is away for a moment. Do it soon after step 2:
+   Gatus alerts after three failed checks, 5 minutes apart.
+   mochaPot, if it is on: the same in `nodes/mochaPot`, with `./compose.sh pihole-secondary up -d`. There the update only moves the checkout.
+4. Checks: `dig @192.168.1.10 pourover.${DOMAIN} +short` gives `192.168.1.14`; the two `curl`s in pourOver's README, "The pages", give 401;
+   signed out, the page leads to Authelia; each person sees their own name as "You". Then an alert test, since Gatus changed.
+
+**How to undo.** Only the pages: `POUROVER_WEB_TOKEN=` in pourOver's `secrets.env.local`, then `./compose.sh pourover up -d`. Everything: revert,
+update again, recreate Pi-hole again.
+**Where we stopped / next step.** Owner merges, then step 1.
 
 ## 2026-12-29 — meowGram 0.3.3: the new look, and version numbers that restart
 
