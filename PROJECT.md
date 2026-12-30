@@ -21,8 +21,8 @@ LLDAP, restic, Bash and Python tooling, tests in GitHub Actions. Index: [docs/MA
 ## Current state
 | Area | State | Evidence |
 |---|---|---|
-| Code | Rebuilt layout on `main`; stacks for Forgejo, meowmery, luwak, tabbyTally, voice, purrCafe 1.2.0, pourOver and persianPerch merged 23 to 25 December | [runbook](runbook.md), PRs #127 to #147 |
-| Release | No release tag (the only tag is `freeze-2026-10`). Nodes deploy by full commit ID. `main` pins luwak 0.3.1, tabbyTally 0.10.0, meowmery 0.2.0, purrCafe 1.2.0, pourOver 0.1.3, persianPerch 0.2.0 and meowGram 0.3.3 | [#147](https://github.com/purrMonster/purrbrews-containers/pull/147) |
+| Code | Rebuilt layout on `main`; stacks for Forgejo, meowmery, luwak, tabbyTally, voice, purrCafe 0.1.2 (then 1.2.0), pourOver and persianPerch merged 23 to 25 December | [runbook](runbook.md), PRs #127 to #147 |
+| Release | No release tag (the only tag is `freeze-2026-10`). Nodes deploy by full commit ID. `main` pins luwak 0.3.1, tabbyTally 0.10.0, meowmery 0.2.0, purrCafe 0.1.3, pourOver 0.1.3, persianPerch 0.2.0 and meowGram 0.3.3 | [#147](https://github.com/purrMonster/purrbrews-containers/pull/147) |
 | Deployment | sieve, percolator, cellar and grinder in use; mochaPot off the network for now. Last known running (24 Dec): luwak 0.2.2, tabbyTally 0.1.0, meowmery 0.1.0, purrCafe 1.1.0, meowGram 2.0.0. pourOver and persianPerch never started | [runbook](runbook.md), owner's output |
 | Tests / CI | `pytest` and CodeQL green on `main` after #147 (117 passed, 13 skipped in a sandbox run the same day) | [Actions](https://github.com/purrMonster/purrbrews-containers/actions) |
 
