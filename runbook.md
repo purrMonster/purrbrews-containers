@@ -156,6 +156,19 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-30 — purrCafe 0.1.3: the cat-shaped house, and version numbers that restart
+
+**What.** purrCafe from 1.2.0 to 0.1.3, by the digest on GHCR for that tag. Nothing else in the stack changes, and there are no new settings.
+**The number.** 0.1.3 is newer than 1.2.0. purrCafe's versions restarted at 0.1.x (owner, 2026-12-30): 1.2.0 is now 0.1.2 and 1.1.0 is 0.1.1.
+Entries below use the first numbers. Dependabot reads 1.2.0 as newer: don't merge a PR of its that moves purrCafe back to 1.x.
+**Why.** Owner, 2026-12-29 and 30: the redesign, then its release. Lights and plugs are windows of a cat-shaped house; money, machines and apps
+have their own pages (`/money`, `/machines`, `/apps`); the look follows the device.
+**What it does when rolled out.** The dashboard is away for some seconds. Saved mailboxes, keys and `home.json` stay as they are.
+**Evidence.** The digest is what ghcr.io returned for tag `0.1.3` after the release workflow passed, with purrCafe's 37 server tests run inside
+the image. The pages were checked with made-up data in Chromium.
+**Not checked.** The image was not started with this compose file. percolator, real connections, a real phone, Safari.
+**How to undo.** Pin 1.2.0 again by its digest (`sha256:bedf51e06dbba2632b472fcdb18ffcc76f76a8693c0a8dc9536656cc43f49259`) and update.
+**Where we stopped / next step.** Owner merges and updates percolator.
 ## 2026-12-30 — pourOver's pages at `pourover.${DOMAIN}`, behind Authelia
 
 **What.** pourOver goes from 0.1.3 to 0.1.4, which has web pages: who has what today, and adding or ticking a task. grinder's Traefik gets a

@@ -5,10 +5,10 @@
 # like any other. Behind Authelia ForwardAuth: the app reads who you are from
 # Remote-User / Remote-Groups and refuses any request that didn't come from
 # Traefik (AUTH_TRUSTED_PROXY_CIDRS, written by prepare.sh).
-# Image tag checked 2026-12-25.
+# Image tag checked 2026-12-30. Versions restarted at 0.1.x: 0.1.3 is newer than 1.2.0.
 services:
   purrcafe:
-    image: ghcr.io/purrmonster/purrcafe:1.2.0@sha256:bedf51e06dbba2632b472fcdb18ffcc76f76a8693c0a8dc9536656cc43f49259
+    image: ghcr.io/purrmonster/purrcafe:0.1.3@sha256:9220c480ee009bbc59b27b83558e148f922b5c7260062a86dc8d4d0b750b9a47
     container_name: purrcafe
     restart: unless-stopped
     init: true
@@ -65,7 +65,7 @@ services:
       # Gatus keys are <group>_<name>, lowercased (sieve/gatus/config/config.yaml, Fleet).
       GATUS_FLEET_KEYS: '{"percolator":"fleet_percolator","cellar":"fleet_cellar","mochaPot":"fleet_mochapot","grinder":"fleet_grinder"}'
       # The backup card: cellar's morning check posts these to Gatus (sieve/gatus
-      # config.yaml, external-endpoints). Needs a purrCafe newer than 1.1.0;
+      # config.yaml, external-endpoints). Needs purrCafe 0.1.2 or newer;
       # older ones ignore it.
       GATUS_BACKUP_KEYS: '{"sieve":"backup_sieve","percolator":"backup_percolator","cellar":"backup_cellar","mochaPot":"backup_mochapot","grinder":"backup_grinder","Google Drive copy":"backup_drive"}'
     volumes:
