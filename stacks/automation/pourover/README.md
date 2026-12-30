@@ -11,6 +11,7 @@ Optional on grinder: `fleet.py deploy grinder` leaves it out unless asked
 | | |
 |---|---|
 | Image | `ghcr.io/purrmonster/pourover`, pinned by tag and digest, published by pourOver's release workflow |
+| Pages | `pourover.${DOMAIN}`, behind Authelia; LAN and tailnet only, never the tunnel. Who has what today, and adding a task |
 | Port | `:8790` → 8000, for Gatus on sieve only (`./firewall`) |
 | Talks to | Vikunja (percolator), LiteLLM via `llm.${DOMAIN}` (this node; model name `pourover`), ntfy (sieve), meowGram's bot API once it exists |
 | Data | `/srv/data/pourover/pourover.db` (SQLite, WAL): command log, pending confirms, queue, meowGram cursor |
@@ -70,6 +71,21 @@ curl -s localhost:8790/inbound -H "X-Pourover-Token: $POUROVER_INBOUND_TOKEN" \
 
 The reply names the project, the due time and the reminder; the task is in Vikunja with the
 `pourover` label. Remove it with `undo` (same call, text `undo`, then `yes`).
+
+## The pages
+
+`https://pourover.${DOMAIN}` shows both people's tasks for today and later. Authelia asks for the
+login; Traefik passes the name on in `Remote-User` and adds `POUROVER_WEB_TOKEN` (made by
+`./setup-secrets.sh`), without which pourOver answers 401. The login name has to equal that
+person's meowGram username, or pourOver answers "doesn't know you yet" (403).
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8790/                          # 401: no way in by the port
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Remote-User: x' localhost:8790/      # 401: a name alone isn't enough
+```
+
+Then `https://pourover.${DOMAIN}` from the Mac and a phone, as each person: your own name reads "You".
+To turn the pages off, empty the token (`POUROVER_WEB_TOKEN=`) and `./compose.sh pourover up -d`.
 
 ## Things worth knowing
 
