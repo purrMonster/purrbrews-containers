@@ -54,7 +54,7 @@ delete it and its DNS record in the dashboard, then delete this line.
 The `${…_LAN_IP}` names are the node addresses in `stacks/fleet.env`. The
 same routes are in [`config/config.yml.template`](config/config.yml.template), which
 also has four mochaPot apps (karakeep, fittrackee, traccar, music) that aren't live
-yet, since mochaPot isn't built. tabbytally, meowmery, git (Forgejo), n8n, ESPHome,
+yet, since mochaPot isn't built. tabbytally, meowmery, pourover, git (Forgejo), n8n, ESPHome,
 Speedtest and the admin-only hosts stay off the tunnel (the template says why).
 
 To add one: apps on other nodes go to **that node's** Traefik:
