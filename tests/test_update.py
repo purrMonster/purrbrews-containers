@@ -229,6 +229,83 @@ class NodeUpdate(unittest.TestCase):
         self.assertFalse([c for c in self.calls_list() if ' up ' in c])
         self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
 
+    # ── an app built on the node ────────────────────────────────────────────
+    LOCAL = 'services:\n  x:\n    build: .\n    image: purrbrews/komodo:local\n'
+
+    def make_komodo_local(self):
+        # grinder's embedding-worker: its image is built from its Dockerfile here and is in no registry
+        self.write('stacks/g/komodo/docker-compose.yml', self.LOCAL)
+        self.write('stacks/g/komodo/Dockerfile', 'FROM scratch\n')
+        (self.work / 'running/komodo').write_text('purrbrews/komodo:local\n')
+        self.base = self.commit('komodo is built here')
+
+    def test_an_app_built_here_is_built_not_pulled_before_anything_restarts(self):
+        # 2026-12-28: a settings change alone put embedding-worker in the plan, and pulling it stopped grinder
+        self.make_komodo_local()
+        self.write('nodes/cellar/node.conf', 'APPS=(traefik komodo homeassistant idle)\n# changed\n')
+        self.write('stacks/g/traefik/docker-compose.yml', 'services:\n  x:\n    image: traefik:v3.7.23\n')
+        to = self.commit('settings')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.assertIn('@@result done', self.node('apply', to, check=0).stdout)
+        calls = self.calls_list()
+        self.assertFalse([c for c in calls if c.startswith('docker pull') and ':local' in c])
+        self.assertIn('docker pull traefik:v3.7.23', calls)
+        self.assertEqual(calls.count('compose.sh komodo build'), 1)
+        self.assertLess(calls.index('compose.sh komodo build'), min(i for i, c in enumerate(calls) if ' up ' in c))
+        self.assertFalse([c for c in calls if c.endswith(' build') and 'komodo' not in c])
+
+    def test_a_changed_dockerfile_is_built_and_going_back_builds_the_old_one_again(self):
+        # both builds carry the same :local tag, so going back without a build would start the new one
+        self.make_komodo_local()
+        self.write('stacks/g/komodo/Dockerfile', 'FROM scratch\nLABEL v=2\n')
+        to = self.commit('komodo Dockerfile')
+        self.git('checkout', '-q', '--detach', self.base)
+        stub(self.root / 'nodes/cellar/compose.sh', '''
+             echo "compose.sh $*" >> "$WORK/calls"
+             [ "$2" = build ] && echo "built from: $(tail -n1 "$WORK/root/stacks/g/komodo/Dockerfile")" >> "$WORK/calls"
+             exit 0
+             ''')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/compose.sh')
+        self.node('apply', to, check=0)
+        calls = self.calls_list()
+        self.assertIn('built from: LABEL v=2', calls)
+        self.assertIn('--force-recreate', [c for c in calls if ' up ' in c][0])
+        self.calls.write_text('')
+        self.node('back', check=0)
+        calls = self.calls_list()
+        up = next(i for i, c in enumerate(calls) if ' up ' in c)
+        self.assertLess(calls.index('built from: FROM scratch'), up)
+
+    def test_a_failed_build_puts_the_checkout_back_and_restarts_nothing(self):
+        self.make_komodo_local()
+        self.write('stacks/g/komodo/Dockerfile', 'FROM nowhere\n')
+        to = self.commit('komodo Dockerfile')
+        self.git('checkout', '-q', '--detach', self.base)
+        stub(self.root / 'nodes/cellar/compose.sh',
+             'echo "compose.sh $*" >> "$WORK/calls"; [ "$2" = build ] && exit 1; exit 0\n')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/compose.sh')
+        out = self.node('apply', to, check=1)
+        self.assertIn("couldn't build komodo's image", out.stderr)
+        self.assertFalse([c for c in self.calls_list() if ' up ' in c])
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+
+    def test_the_stop_message_speaks_of_this_run_only(self):
+        # an app finished by an earlier run made a failed pull say "the apps before it are updated"
+        self.write('stacks/g/traefik/docker-compose.yml', 'services:\n  x:\n    image: traefik:v3.7.23\n')
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: komodo:2\n')
+        to = self.commit('two')
+        self.git('checkout', '-q', '--detach', self.base)
+        stub(self.root / 'nodes/cellar/compose.sh', '[ "$1 $2" = "komodo up" ] && exit 1; exit 0\n')
+        self.git('update-index', '--assume-unchanged', 'nodes/cellar/compose.sh')
+        self.assertIn('The apps before it are updated', self.node('apply', to, check=1).stderr)
+        again = self.node('apply', to, check=1).stderr   # traefik is done, komodo is the first one tried now
+        self.assertIn('No other app was restarted', again)
+        self.assertNotIn('Nothing was restarted', again)
+        (self.work / 'pull-fails').write_text('')
+        again = self.node('apply', to, check=1).stderr
+        self.assertIn('Nothing was restarted on this node in this run', again)
+        self.assertNotIn('The apps before it are updated', again)
+
     def test_no_fresh_dump_stops_before_the_app_with_a_database(self):
         self.write('stacks/g/homeassistant/docker-compose.yml', 'services:\n  x:\n    image: ha:2026.12.3\n')
         to = self.commit('ha')
