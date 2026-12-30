@@ -6,6 +6,7 @@
   {"name":"Money","group":"Home","host":"tabbytally"},
   {"name":"Recipes","group":"Home","host":"mealie"},
   {"name":"To-do lists","group":"Home","host":"vikunja"},
+  {"name":"Today's tasks","group":"Home","host":"pourover"},
   {"name":"News","group":"Home","host":"freshrss"},
   {"name":"Chat","group":"Home","host":"meow"},
   {"name":"Home automation","group":"Home","host":"homeassistant"},
