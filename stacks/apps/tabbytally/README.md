@@ -116,6 +116,9 @@ fresh dump it changes nothing. It prints that folder. (The nightly dump is overw
 
 ## The way back
 
+From 0.10.1 to 0.10.0 no copy is needed, because the database is the same: revert the pull request that moved the pin, merge
+that, and run the update again. The rest of this section is for a version that changed the database.
+
 `update-fleet.sh --back` leaves this app alone, because its database has changed. By hand, as `barista` on grinder: go to the
 commit before the update, then put the copy into a new, empty database. What was recorded since the copy is lost; the emails
 are read again. The first command shows the copies; put the right folder in `COPY`.
