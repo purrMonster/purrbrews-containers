@@ -156,6 +156,20 @@ Order follows [docs/migration-plan.md](docs/migration-plan.md).
 - [ ] W6: node READMEs rewritten; roastery wording swept from app READMEs and comments
 - [ ] Carried from the old Backlog, still open: `barista` in the `docker` group; Samba, shares or gone; a bot identity for agents' commits; the merged branches on GitHub (owner)
 
+## 2026-12-30 — tabbyTally 0.10.1: emailed ICICI statements and the new look
+
+**What.** tabbyTally from 0.10.0 to 0.10.1, by the digest on GHCR for that tag. Nothing else in the stack changes, and there are no new settings.
+**Why.** Owner, 2026-12-29: 0.10.0 refused an ICICI Bank card statement that came by email; and "include it in the same release", about the new look.
+**What it does when rolled out.** The update script dumps the database first, as always. No migration comes with this version. A statement that was
+refused has to be opened again under Settings, Statements.
+**Evidence.** On the Mac, this stack's compose file with throwaway data and the published images: 0.10.0 with made-up emails, then 0.10.1, then 0.10.0
+again on the same database. Every service was healthy inside its memory limit each time, and payments, categories and database layout stayed the same.
+The first release build stopped at a failed test and published nothing; the same commit passed when the owner ran it again. Which test, and why, is
+not known. Fleet tests: 199 passed, 9 skipped; as root 163 passed, 45 skipped.
+**Not checked.** grinder, and the real database.
+**How to undo.** Revert this pull request, merge that, and run the update again: 0.10.0 starts on the same database.
+**Where we stopped / next step.** Owner merges, then `update-fleet.sh --apply --node grinder --only tabbytally`, outside 01:00 to 05:00.
+
 ## 2026-12-30 — purrCafe 0.1.3: the cat-shaped house, and version numbers that restart
 
 **What.** purrCafe from 1.2.0 to 0.1.3, by the digest on GHCR for that tag. Nothing else in the stack changes, and there are no new settings.
