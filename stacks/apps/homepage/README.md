@@ -4,7 +4,7 @@ The household's start page: a tile for every app in the fleet.
 
 | | |
 |---|---|
-| Image | `ghcr.io/gethomepage/homepage:v2.3.0` |
+| Image | `ghcr.io/gethomepage/homepage:v2.11.0` |
 | URL | `https://homepage.${DOMAIN}` |
 | Auth | Authelia ForwardAuth, admins + household |
 | Data | none. Settings are tracked in `homepage/dashboard/` |
