@@ -45,7 +45,15 @@ class NodeUpdate(unittest.TestCase):
         stub(self.bin / 'sudo', 'exec "$@"\n')
         stub(self.bin / 'docker', '''
             if [ "$1" = pull ]; then
-              echo "docker pull $3" >> "$WORK/calls"
+              if [ "$2" = -q ]; then img="$3"; echo "docker pull $3" >> "$WORK/calls"
+                [ -f "$WORK/quiet-pull-fails" ] && { echo "InvalidArgument: target.MediaType must be set" >&2; exit 1; }
+              else img="$2"; echo "docker pull (plain) $2" >> "$WORK/calls"; fi
+              [ -f "$WORK/pull-fails" ] && exit 1
+              exit 0
+            fi
+            if [ "$1" = image ] && [ "$2" = inspect ]; then
+              echo "docker image inspect $3" >> "$WORK/calls"
+              [ -f "$WORK/present" ] && grep -qxF "$3" "$WORK/present" && exit 0
               [ -f "$WORK/pull-fails" ] && exit 1
               exit 0
             fi
@@ -217,6 +225,29 @@ class NodeUpdate(unittest.TestCase):
         self.assertIn('docker pull komodo:2', calls)
         self.assertFalse([c for c in calls if c.startswith('compose.sh') and ' pull' in c], 'compose is not asked to pull')
         self.assertLess(calls.index('docker pull komodo:2'), calls.index('setup-secrets.sh'))
+        self.assertIn('@@result done', out)
+
+    def test_a_quiet_pull_that_fails_is_tried_plainly_and_the_image_must_then_be_here(self):
+        self.write('stacks/g/komodo/docker-compose.yml',
+                   'services:\n  x:\n    image: codeberg.org/f/forgejo:16.0.6@sha256:' + 'e' * 64 + '\n')
+        to = self.commit('forgejo-like pin')
+        self.git('checkout', '-q', '--detach', self.base)
+        (self.work / 'quiet-pull-fails').write_text('')
+        out = self.node('apply', to, check=0).stdout
+        calls = self.calls_list()
+        self.assertIn('docker pull (plain) codeberg.org/f/forgejo:16.0.6@sha256:' + 'e' * 64, calls)
+        self.assertIn('docker image inspect codeberg.org/f/forgejo@sha256:' + 'e' * 64, calls,
+                      'checked by repo@digest, the form every image store looks up')
+        self.assertIn('is on this node by its digest', out)
+        self.assertIn('komodo', ' '.join(c for c in calls if ' up ' in c))
+
+    def test_an_image_already_pulled_by_hand_passes_even_when_both_pulls_fail(self):
+        self.write('stacks/g/komodo/docker-compose.yml', 'services:\n  x:\n    image: reg.example/k/komodo:2@sha256:' + 'f' * 64 + '\n')
+        to = self.commit('komodo by digest')
+        self.git('checkout', '-q', '--detach', self.base)
+        (self.work / 'pull-fails').write_text('')
+        (self.work / 'present').write_text('reg.example/k/komodo@sha256:' + 'f' * 64 + '\n')
+        out = self.node('apply', to, check=0).stdout
         self.assertIn('@@result done', out)
 
     def test_a_failed_pull_puts_the_checkout_back_and_restarts_nothing(self):

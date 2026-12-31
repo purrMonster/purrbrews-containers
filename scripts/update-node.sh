@@ -540,6 +540,26 @@ optional_db_only() {
   [[ -n "$lines" ]] && ! grep -qvE '[[:space:]]optional[[:space:]]*$' <<< "$lines"
 }
 
+# pull_image <image>: the pinned image is on this node afterwards. `docker pull -q` can fail on an image
+# a plain pull fetches fine (Docker 29 said "target.MediaType must be set" for Forgejo's, from codeberg.org,
+# on 31 Dec 2026), so a failed quiet pull is tried once more without -q. Either way what counts is that
+# the image is here by its digest, so one already pulled by hand also passes.
+pull_image() {
+  local img="$1" ref
+  sudo docker pull -q "$img" > /dev/null && return 0
+  note "the quiet pull of ${img%@*} failed; trying a plain pull"
+  sudo docker pull "$img" > /dev/null || true
+  ref="$img"
+  if [[ "$img" == *@sha256:* ]]; then   # repo@digest: the form every image store looks up
+    ref="${img%@*}"; [[ "${ref##*/}" == *:* ]] && ref="${ref%:*}"; ref="$ref@${img#*@}"
+  fi
+  if sudo docker image inspect "$ref" > /dev/null 2>&1; then
+    note "${img%@*} is on this node by its digest"
+    return 0
+  fi
+  return 1
+}
+
 dump_first() {  # dump_first <app...>: a fresh, read-back dump of each, copied out of the dump store
   local stamp marker dumps app fresh
   stamp="$(date +%Y%m%d-%H%M%S)"
@@ -649,11 +669,10 @@ do_apply() {
       continue
     fi
     while IFS= read -r img; do
-      if ! sudo docker pull -q "$img" > /dev/null; then
-        git_r checkout -q --detach "$FROM_HEAD"
-        stop "couldn't download $app's image ${img%@*}, so nothing restarted and the checkout is back." \
-             "for 'unauthorized': sudo docker login ghcr.io -u purrMonster (a read:packages token)"
-      fi
+      pull_image "$img" && continue
+      git_r checkout -q --detach "$FROM_HEAD"
+      stop "couldn't download $app's image ${img%@*}, so nothing restarted and the checkout is back." \
+           "for 'unauthorized': sudo docker login ghcr.io -u purrMonster (a read:packages token)"
     done <<< "$pinned"
   done
   # After every pull, so a failed download leaves no new build behind under the tag the app runs.
