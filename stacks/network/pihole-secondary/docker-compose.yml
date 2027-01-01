@@ -13,6 +13,10 @@ services:
     # 53 and every query times out.
     cap_add:
       - NET_ADMIN
+    # FTL keeps its query table in /dev/shm and grows it as history loads. Docker's
+    # default 64 MB ran out after a reboot on 1 Jan 2027 ("Failed to resize
+    # /FTL-…-queries to 71335936: No space left on device") and FTL exited.
+    shm_size: 256m
     environment:
       TZ: ${TZ:-Asia/Kolkata}
       FTLCONF_dns_listeningMode: "ALL"
